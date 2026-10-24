@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101416">
+  <meta name="description" content="Anime Strike: um FPS tático 5v5 com personagens de anime, habilidades únicas e arenas 3D.">
+  <title>ANIME STRIKE // FPS 5v5</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="/assets/index-Bkf-fbAP.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BgvykuEW.css">
+</head>
+<body>
+  <canvas id="world" aria-label="Arena 3D do jogo Anime Strike"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <main class="lobby" id="lobby">
+    <header class="lobby-header">
+      <a class="brand" href="#inicio" aria-label="Anime Strike, início">
+        <span class="brand-icon" aria-hidden="true">A<span>✳</span></span>
+        <span>ANIME<span class="brand-muted">STRIKE</span><small>TACTICAL COMBAT SIMULATOR</small></span>
+      </a>
+      <div class="header-actions">
+        <button class="profile-chip" id="profile-open" type="button"><span>OPERADOR</span><strong id="profile-name">CONVIDADO</strong></button>
+        <button class="settings-open" id="settings-open" type="button" aria-label="Configurações gráficas" title="Configurações">⚙</button>
+        <div class="online-status"><span></span> SIMULAÇÃO LOCAL <b>V 1.0</b></div>
+      </div>
+    </header>
+
+    <nav class="menu-nav" id="menu-nav" aria-label="Navegação principal">
+      <button type="button" class="menu-nav-button active" data-menu-screen="play" aria-current="page"><span>01</span> JOGAR</button>
+      <button type="button" class="menu-nav-button" data-menu-screen="agents"><span>02</span> AGENTES</button>
+      <button type="button" class="menu-nav-button" data-menu-screen="maps"><span>03</span> MAPAS</button>
+      <button type="button" class="menu-nav-button" data-menu-action="arsenal"><span>04</span> ARSENAL</button>
+      <button type="button" class="menu-nav-button" data-menu-screen="profile"><span>05</span> PERFIL</button>
+      <button type="button" class="menu-nav-button" data-menu-action="settings"><span>06</span> AJUSTES</button>
+      <button type="button" class="menu-nav-button" data-menu-screen="credits"><span>07</span> CRÉDITOS</button>
+      <button type="button" class="menu-nav-button" data-menu-action="exit"><span>08</span> SAIR</button>
+    </nav>
+
+    <section class="menu-screen modes-screen" id="modes-screen" aria-labelledby="modes-screen-title">
+      <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> SELECIONE SUA OPERAÇÃO</span><h2 id="modes-screen-title">ESCOLHA O <span>MODO</span></h2></div><button type="button" class="party-button" id="party-invite">+ CONVIDAR BOT</button></div>
+      <div class="mode-grid" id="mode-grid"></div>
+      <div class="queue-status hidden" id="queue-status"><span class="queue-pulse"></span><span><strong>PROCURANDO OPERAÇÃO</strong><small id="queue-description">Montando equipe local com bots...</small></span><output id="queue-timer">00:00</output><button type="button" id="queue-cancel">CANCELAR</button></div>
+    </section>
+
+    <div class="lobby-layout hidden" id="lobby-layout">
+      <section class="setup-panel" aria-labelledby="game-title">
+        <button type="button" class="text-button back-mode-button" id="back-to-modes">← VOLTAR AOS MODOS</button>
+        <div class="kicker"><span class="kicker-line"></span> PROTOCOLO DE COMBATE · 5 VS 5</div>
+        <h1 id="game-title">ANIME<br><span>STRIKE</span></h1>
+        <p class="game-intro">Dez combatentes. Dois esquadrões.<br>Uma disputa pela bomba.</p>
+
+        <div class="setup-block" id="agent-selection-block">
+          <div class="field-heading"><span>01 / ESCOLHA SEU AGENTE</span><span id="selected-agent-tag">NARUTO · DUELISTA</span></div>
+          <div class="agent-grid" id="agent-grid" role="listbox" aria-label="Selecione um personagem"></div>
+          <div class="agent-detail" id="agent-detail" aria-live="polite"><canvas id="agent-preview" aria-label="Modelo 3D do personagem selecionado"></canvas><div class="agent-copy"><strong></strong><span class="agent-description"></span></div></div>
+        </div>
+
+        <div class="setup-row">
+          <div class="setup-block map-block">
+            <div class="field-heading"><span>02 / ARENA</span></div>
+            <select id="map-select" aria-label="Escolha o mapa"></select>
+          </div>
+          <div class="setup-block side-block">
+            <div class="field-heading"><span>03 / EQUIPE</span></div>
+            <div class="side-switch" role="group" aria-label="Escolha sua equipe">
+              <button type="button" class="side-option selected" data-side="attack"><span class="side-symbol attack-symbol">▲</span> TR</button>
+              <button type="button" class="side-option" data-side="defend"><span class="side-symbol defend-symbol">◆</span> CT</button>
+            </div>
+          </div>
+        </div>
+        <div class="pre-match-actions">
+          <button class="arsenal-button" id="arsenal-open" type="button"><span>ARSENAL</span><strong id="selected-weapon-name">VANDAL</strong><span aria-hidden="true">↗</span></button>
+          <button class="deploy-button" id="deploy-button" type="button"><span>INICIAR OPERAÇÃO</span><span aria-hidden="true">↗</span></button>
+        </div>
+        <div class="control-hint"><kbd>W A S D</kbd> MOVIMENTAR <i></i> <kbd>MOUSE</kbd> MIRAR <i></i> <kbd>Q</kbd> HABILIDADE</div>
+      </section>
+
+      <aside class="intel-panel" aria-label="Informações da partida">
+        <div class="intel-top"><span>BRIEFING DA OPERAÇÃO</span><span>AO-05</span></div>
+        <div class="map-preview" id="map-preview">
+          <div class="map-grid" aria-hidden="true"></div>
+          <div class="map-orbit orbit-one" aria-hidden="true"></div>
+          <div class="map-orbit orbit-two" aria-hidden="true"></div>
+          <span class="preview-site site-a">A</span><span class="preview-site site-b">B</span>
+          <span class="preview-map-name" id="preview-map-name">DISTRITO DA MURALHA</span>
+          <span class="preview-coords">35° 41' N · ZONA DE CONFLITO</span>
+          <div class="preview-compass" aria-hidden="true">N<svg viewBox="0 0 20 30"><path d="M10 0 20 30 10 24 0 30z" fill="currentColor"/></svg></div>
+        </div>
+        <div class="mission-info">
+          <div class="intel-row"><span>OBJETIVO TR</span><strong>PLANTAR A SPIKE</strong></div>
+          <div class="intel-row"><span>OBJETIVO CT</span><strong>DEFENDER / DESARMAR</strong></div>
+          <div class="intel-row"><span>CONDIÇÃO DE VITÓRIA</span><strong>PRIMEIRO A 6 ROUNDS</strong></div>
+        </div>
+        <div class="intel-footer"><span>CONFRONTO MULTIVERSAL</span><span id="roster-count">15 AGENTES DISPONÍVEIS</span></div>
+      </aside>
+    </div>
+
+    <section class="menu-screen hidden" id="agents-screen" aria-labelledby="agents-screen-title">
+      <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> ARQUIVO MULTIVERSAL · 15 OPERADORES</span><h2 id="agents-screen-title">SELECIONE SEU <span>AGENTE</span></h2></div><span class="screen-index">DOSSIÊ 02 / 07</span></div>
+      <div class="agent-gallery-panel"><div id="agent-gallery-host"></div><aside class="agent-lore"><span class="field-heading">LEITURA TÁTICA</span><strong id="agent-lore-title">PERFIL DE COMBATE</strong><p id="agent-lore-copy">Escolha um agente para consultar sua habilidade e função no esquadrão.</p><div class="agent-stat"><span>RESISTÊNCIA</span><i><b id="agent-stat-health"></b></i></div><div class="agent-stat"><span>MOBILIDADE</span><i><b id="agent-stat-mobility"></b></i></div><div class="agent-stat"><span>UTILIDADE</span><i><b id="agent-stat-utility"></b></i></div></aside></div>
+    </section>
+
+    <section class="menu-screen hidden" id="maps-screen" aria-labelledby="maps-screen-title">
+      <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> ZONAS DE OPERAÇÃO · 05 ARENAS</span><h2 id="maps-screen-title">ESCOLHA O <span>CAMPO</span></h2></div><button type="button" class="text-button map-regenerate" id="map-regenerate">↻ GERAR NOVO LAYOUT</button></div>
+      <div class="map-gallery" id="map-gallery"></div>
+    </section>
+
+    <section class="menu-screen hidden" id="profile-screen" aria-labelledby="profile-screen-title">
+      <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> REGISTRO LOCAL DO OPERADOR</span><h2 id="profile-screen-title">SEU <span>PERFIL</span></h2></div><span class="screen-index">SALVO NESTE NAVEGADOR</span></div>
+      <div class="profile-overview"><div class="profile-level"><span class="profile-avatar" id="profile-avatar">A</span><div><small>OPERADOR</small><h3 id="profile-screen-name">CONVIDADO</h3><div class="xp-track"><span id="profile-xp-fill"></span></div><p><span id="profile-level">NÍVEL 01</span><span id="profile-xp-label">0 / 100 XP</span></p></div><button class="text-button" id="profile-edit" type="button">EDITAR INDICATIVO</button></div><div class="profile-stats"><div><span>ELIMINAÇÕES</span><strong id="profile-kills">0</strong></div><div><span>VITÓRIAS</span><strong id="profile-wins">0</strong></div><div><span>PARTIDAS</span><strong id="profile-matches">0</strong></div><div><span>ROUNDS VENCIDOS</span><strong id="profile-rounds">0</strong></div></div><div class="profile-history"><span class="field-heading">ÚLTIMA OPERAÇÃO</span><p id="profile-last-match">Nenhuma partida registrada.</p></div></div>
+    </section>
+
+    <section class="menu-screen hidden" id="credits-screen" aria-labelledby="credits-screen-title">
+      <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> EXPEDIENTE DE PRODUÇÃO</span><h2 id="credits-screen-title">CRÉDITOS <span>DE CAMPO</span></h2></div><span class="screen-index">ANIME STRIKE · BUILD 01</span></div>
+      <div class="credits-list"><div><span>TECNOLOGIA 3D</span><strong>THREE.JS · WEBGL</strong></div><div><span>SIMULAÇÃO DE COMBATE</span><strong>PROJETO INDEPENDENTE</strong></div><div><span>MODELOS E EFEITOS</span><strong>GEOMETRIA PROCEDURAL ORIGINAL</strong></div><p>Projeto de fã sem afiliação oficial. Personagens e universos citados pertencem aos respectivos titulares; não são usados sprites, modelos ou trilhas oficiais.</p></div>
+    </section>
+    <footer class="lobby-footer"><span>UM PROJETO DE FÃ, FEITO PARA JOGAR NO NAVEGADOR.</span><span>PERSONAGENS PERTENCEM A SUAS RESPECTIVAS OBRAS.</span></footer>
+  </main>
+
+  <section class="profile-gate" id="profile-gate" aria-labelledby="profile-title">
+    <form class="profile-card" id="profile-form">
+      <span class="kicker"><span class="kicker-line"></span> REGISTRO LOCAL DE OPERADOR</span>
+      <h2 id="profile-title">IDENTIFIQUE-SE.</h2>
+      <p>Crie seu indicativo para entrar na arena. Seu perfil fica salvo somente neste navegador.</p>
+      <label for="profile-input">INDICATIVO DO JOGADOR</label>
+      <input id="profile-input" name="nickname" type="text" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="nickname" placeholder="EX.: AKIRA_07" required>
+      <small>3–16 caracteres · letras, números e _</small>
+      <button class="deploy-button" type="submit"><span>CRIAR PERFIL E CONTINUAR</span><span>↗</span></button>
+    </form>
+  </section>
+
+  <section class="hud hidden" id="hud" aria-label="Painel da partida">
+    <header class="match-topbar">
+      <div class="match-brand"><span class="brand-icon small">A<span>✳</span></span><span>ANIME<span>STRIKE</span></span></div>
+      <div class="scoreboard">
+        <div class="score-side tr-score"><span>TR</span><strong id="attack-score">0</strong></div>
+        <div class="round-clock"><strong id="round-clock">95</strong><span id="round-phase">PREPARAÇÃO</span></div>
+        <div class="score-side ct-score"><strong id="defend-score">0</strong><span>CT</span></div>
+      </div>
+      <button class="icon-button" id="pause-button" type="button" aria-label="Pausar jogo" title="Pausar (Esc)">Ⅱ</button>
+    </header>
+    <div class="team-rail team-rail-left" id="team-rail-left"></div>
+    <div class="team-rail team-rail-right" id="team-rail-right"></div>
+    <div class="center-message" id="center-message" aria-live="polite"></div>
+    <div class="crosshair" id="crosshair" aria-hidden="true"><span></span><span></span><span></span><span></span><i></i></div>
+    <div class="kill-feed" id="kill-feed" aria-live="polite"></div>
+    <div class="objective-marker" id="objective-marker"></div>
+
+    <div class="interaction" id="interaction" aria-live="polite">
+      <div class="interaction-copy"><kbd>E</kbd><span id="interaction-text">PLANTAR SPIKE</span><strong id="interaction-percent">0%</strong></div>
+      <div class="interaction-track"><span id="interaction-fill"></span></div>
+    </div>
+
+    <footer class="match-bottom">
+      <div class="player-status">
+        <div class="health-badge"><span>HP</span><strong id="health-value">100</strong></div>
+        <div class="status-stack"><div class="health-track"><span id="health-fill"></span></div><div class="armor-line"><span>ARMADURA</span><span id="armor-value">50</span></div></div>
+        <div class="player-agent" id="player-agent"></div>
+      </div>
+      <div class="bottom-objective" id="bottom-objective"><span class="spike-icon">◈</span><span id="objective-status">SPIKE NÃO PLANTADA</span><span class="wallet-inline"><span>¢</span><strong id="credits-value">800</strong><button id="buy-open" type="button" aria-label="Abrir compra" title="Comprar (B)">B</button></span></div>
+      <div class="weapon-status">
+        <div class="weapon-name"><span id="weapon-category">PISTOLA</span><strong><span id="weapon-slot-label">02</span> <small id="weapon-hud-name">SIDEARM</small></strong></div>
+        <div class="ammo"><strong id="ammo-value">25</strong><span>/ <span id="ammo-reserve">75</span></span><small>MUNIÇÃO</small></div>
+      </div>
+    </footer>
+  </section>
+
+  <div class="ability-hud hidden" id="ability-hud"><span class="ability-key">Q</span><span><small>HABILIDADE ÚNICA</small><strong id="ability-name">RASENGAN</strong></span><span class="ability-cooldown" id="ability-cooldown">PRONTA</span></div>
+
+  <div class="modal-layer hidden" id="buy-modal" role="dialog" aria-modal="true" aria-labelledby="buy-title">
+    <section class="buy-card">
+      <header class="modal-heading"><span class="kicker"><span class="kicker-line"></span> FASE DE COMPRA · <span id="buy-clock">30</span>S</span><button class="icon-button" id="buy-close" type="button" aria-label="Fechar loja">×</button></header>
+      <div class="buy-title-row"><h2 id="buy-title">EQUIPAMENTO <span>DE CAMPO</span></h2><strong class="buy-balance">¢ <span id="buy-credits">800</span></strong></div>
+      <div class="buy-toolbar"><div class="buy-categories" role="group" aria-label="Categorias de armas"><button type="button" class="selected" data-buy-category="all">TODAS</button><button type="button" data-buy-category="primary">PRINCIPAIS</button><button type="button" data-buy-category="secondary">PISTOLAS</button></div><button class="text-button" id="buy-rebuy" type="button">↻ RECOMPRAR LOADOUT</button></div>
+      <div class="buy-items" id="buy-items"></div>
+      <footer class="buy-footer"><span>COMPRAS DISPONÍVEIS DURANTE A PREPARAÇÃO</span><button class="deploy-button" id="buy-done" type="button"><span>PRONTO PARA O ROUND</span><span>↗</span></button></footer>
+    </section>
+  </div>
+
+  <div class="modal-layer hidden" id="arsenal-modal" role="dialog" aria-modal="true" aria-labelledby="arsenal-title">
+    <section class="arsenal-card">
+      <header class="modal-heading"><span class="kicker"><span class="kicker-line"></span> EQUIPAMENTO DE CAMPO</span><button class="icon-button" type="button" data-close-modal="arsenal-modal" aria-label="Fechar arsenal">×</button></header>
+      <h2 id="arsenal-title">ARSENAL <span>01</span></h2>
+      <div class="arsenal-layout">
+        <div class="weapon-preview"><canvas id="arsenal-preview" aria-label="Prévia tridimensional da arma"></canvas><span class="preview-label">PRÉVIA 3D · MODELO DE TREINO</span></div>
+        <div class="arsenal-options" id="arsenal-options" role="radiogroup" aria-label="Escolha sua arma"></div>
+      </div>
+      <div class="arsenal-footer"><p>O equipamento fica bloqueado durante o round.</p><button class="deploy-button" id="arsenal-confirm" type="button"><span>EQUIPAR E VOLTAR</span><span>↗</span></button></div>
+    </section>
+  </div>
+
+  <div class="modal-layer hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <section class="settings-card">
+      <header class="modal-heading"><span class="kicker"><span class="kicker-line"></span> AJUSTES DO JOGO</span><button class="icon-button" type="button" data-close-modal="settings-modal" aria-label="Fechar configurações">×</button></header>
+      <h2 id="settings-title">CONFIGURAÇÕES</h2>
+      <label class="setting-row" for="graphics-quality"><span><strong>Qualidade gráfica</strong><small>Resolução e sombras da arena 3D</small></span><select id="graphics-quality"><option value="high">Alta</option><option value="medium" selected>Balanceada</option><option value="low">Desempenho</option></select></label>
+      <label class="setting-row" for="mouse-sensitivity"><span><strong>Sensibilidade</strong><small>Velocidade da mira</small></span><span class="range-value"><input id="mouse-sensitivity" type="range" min="25" max="150" value="100"><output id="sensitivity-value">100%</output></span></label>
+      <button class="deploy-button" type="button" data-close-modal="settings-modal"><span>APLICAR E VOLTAR</span><span>↗</span></button>
+    </section>
+  </div>
+
+  <div class="touch-controls hidden" id="touch-controls" aria-label="Controles de toque">
+    <div class="move-pad" id="move-pad"><span class="move-thumb" id="move-thumb"></span></div>
+    <div class="touch-actions"><button type="button" data-action="skill">Q<br><small>PODER</small></button><button type="button" data-action="interact">E<br><small>USAR</small></button><button type="button" class="fire-touch" data-action="fire">◎<br><small>TIRO</small></button></div>
+  </div>
+
+  <div class="modal-layer hidden" id="pause-modal" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="modal-card"><span class="kicker"><span class="kicker-line"></span> OPERAÇÃO EM PAUSA</span><h2 id="pause-title">REAGRUPAR.</h2><p>Respire. O campo de batalha espera.</p><button class="deploy-button" id="resume-button" type="button"><span>VOLTAR AO COMBATE</span><span>↗</span></button><button class="text-button" id="menu-button" type="button">ENCERRAR E VOLTAR AO MENU</button></div>
+  </div>
+
+  <div class="modal-layer hidden" id="round-modal" role="dialog" aria-modal="true" aria-labelledby="round-title">
+    <div class="modal-card round-card"><span class="kicker" id="round-kicker">FIM DO ROUND</span><h2 id="round-title">ROUND VENCIDO</h2><p id="round-description">Sua equipe garantiu o objetivo.</p><div class="round-countdown" id="round-countdown">PRÓXIMO ROUND EM 4</div><button class="deploy-button hidden" id="next-round-button" type="button"><span>PRÓXIMO ROUND</span><span>↗</span></button><button class="text-button" id="round-menu-button" type="button">VOLTAR AO MENU</button></div>
+  </div>
+
+  <div class="toast" id="toast" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "items": [
+    { "id": "competitive", "name": "Competitivo", "tag": "RANQUEADA", "description": "Partidas táticas com progressão de elo e matchmaking por habilidade.", "players": "5v5 · bots", "duration": "35–50 min", "available": false, "locked": true, "lockReason": "Conclua o treino básico para liberar o ranqueado." },
+    { "id": "unranked", "name": "Não ranqueado", "tag": "PADRÃO", "description": "Regras táticas completas sem alterar seu ranque.", "players": "5v5 · bots", "duration": "30–45 min", "available": false },
+    { "id": "quick", "name": "Partida rápida", "tag": "RECOMENDADO", "description": "Rounds curtos contra bots para entrar direto na ação.", "players": "5v5 · bots", "duration": "10–15 min", "available": true },
+    { "id": "deathmatch", "name": "Mata-mata", "tag": "AQUECIMENTO", "description": "Confronto livre com respawn e foco em mira.", "players": "10 jogadores", "duration": "10 min", "available": false },
+    { "id": "arms-race", "name": "Corrida armamentista", "tag": "PROGRESSÃO", "description": "Avance pelo arsenal a cada eliminação.", "players": "10 jogadores", "duration": "12 min", "available": false },
+    { "id": "rotation", "name": "Modo rotativo", "tag": "EVENTO DO DIA", "description": "Regras especiais e modificadores temporários.", "players": "5v5 · bots", "duration": "15 min", "available": false },
+    { "id": "training", "name": "Treino", "tag": "CAMPO DE TESTE", "description": "Pratique mira, movimentação e fundamentos de combate.", "players": "Solo", "duration": "Livre", "available": false },
+    { "id": "custom", "name": "Personalizada", "tag": "SALA LOCAL", "description": "Escolha arena e equipe para uma partida local.", "players": "5v5 · bots", "duration": "Variável", "available": false }
+  ]
+}

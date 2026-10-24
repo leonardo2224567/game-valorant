@@ -1,0 +1,23 @@
+{
+  "startingCredits": 800,
+  "creditCap": 9000,
+  "roundRewards": {
+    "win": 3000,
+    "lossStreak": [1900, 2400, 2900],
+    "attackPlantLossBonus": 1000
+  },
+  "objectiveRewards": {
+    "plant": 300,
+    "defuse": 300
+  },
+  "killRewards": {
+    "knife": 600,
+    "pistol": 300,
+    "smg": 200,
+    "shotgun": 200,
+    "rifle": 150,
+    "sniper": 100,
+    "heavy": 100
+  },
+  "sellRefundRatio": 0.5
+}
