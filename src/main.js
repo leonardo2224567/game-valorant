@@ -2,6 +2,9 @@ import * as THREE from "three";
 import weaponCatalog from "./data/weapons.json";
 import modeCatalog from "./data/modes.json";
 import { applyDeath, awardKill, awardObjective, awardRound, buyItem, createWallet, rebuyLoadout, resetEconomy, sellItem } from "./economy/economy.js";
+import { createAudio } from "./audio/audio.js";
+import { createPostFX } from "./render/postfx.js";
+import { createVFX } from "./render/vfx.js";
 import "./style.css";
 
 const AGENTS = [
@@ -56,6 +59,12 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, .08, 100);
 camera.rotation.order = "YXZ";
 scene.add(camera);
+const audio = createAudio();
+const postfx = createPostFX(renderer, scene, camera);
+const vfx = createVFX(scene);
+const unlockAudio = () => { audio.unlock(); audio.music(matchActive ? "match" : "menu"); };
+["pointerdown", "keydown"].forEach((name) => window.addEventListener(name, unlockAudio, { once: true }));
+document.addEventListener("click", (event) => { if (event.target.closest("button, .mode-card, .agent-card, .map-card")) audio.sfx("ui-click"); });
 
 const clock = new THREE.Clock();
 const raycaster = new THREE.Raycaster();
@@ -443,6 +452,9 @@ function applyGraphicsSettings() {
   }[graphicsQuality] ?? { pixelRatio: 1.5, shadows: true, mapSize: 1024 };
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  postfx.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+  postfx.setQuality(graphicsQuality);
+  vfx.setQuality(graphicsQuality);
   renderer.shadowMap.enabled = settings.shadows;
   if (sunLight) {
     sunLight.castShadow = settings.shadows;
@@ -1337,24 +1349,16 @@ function fireAt(actor, target, damage = 15) {
     const accuracy = clamp(.92 - distance * .017, .3, .78);
     if (Math.random() < accuracy) applyDamage(target, damage * random(.7, 1.15), actor);
     makeTracer(origin, aim, actor.agent.color, .11);
+    audio.sfx("shot-rifle", { position: actor.mesh.position, intensity: .8 });
   }
 }
 
 function makeTracer(start, end, color, duration = .15) {
-  const geometry = new THREE.BufferGeometry().setFromPoints([start.clone(), end.clone()]);
-  const material = new THREE.LineBasicMaterial({ color, transparent: true, opacity: .9 });
-  const line = new THREE.Line(geometry, material);
-  scene.add(line);
-  tracers.push({ mesh: line, life: duration, max: duration });
+  vfx.tracer(start, end, color, duration);
 }
 
 function createEffect(position, color, radius = 1.1, duration = .5) {
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, .055, 5, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .85 }));
-  ring.rotation.x = Math.PI / 2;
-  ring.position.copy(position);
-  ring.position.y = Math.max(.3, ring.position.y);
-  scene.add(ring);
-  visualEffects.push({ mesh: ring, life: duration, max: duration, baseScale: 1, rings: true });
+  vfx.ring(position, color, radius, duration);
 }
 
 function applyDamage(target, amount, source) {
@@ -1367,6 +1371,13 @@ function applyDamage(target, amount, source) {
   }
   target.hp -= remaining;
   if (target.isPlayer) {
+    audio.sfx("hurt");
+    postfx.kick("damage", Math.min(1, amount / 40));
+  } else if (source?.isPlayer) {
+    audio.sfx("hit");
+    postfx.kick("hit", .5);
+  }
+  if (target.isPlayer) {
     playerHealth = target.hp;
     playerArmor = target.armor;
     updateHealthHud();
@@ -1376,6 +1387,8 @@ function applyDamage(target, amount, source) {
     target.alive = false;
     target.mesh.visible = false;
     target.respawn = 0;
+    vfx.death(target.mesh.position.clone().setY(1), target.agent.color);
+    audio.sfx(source?.isPlayer ? "kill" : "death", { position: target.mesh.position });
     if (target.isPlayer) {
       if (playerWeapon) playerWeapon.visible = false;
       economyWallet = applyDeath(economyWallet, false);
@@ -1421,6 +1434,7 @@ function shootPlayer() {
   }
   ammo--;
   fireCooldown = selectedWeapon.interval;
+  audio.sfx(`shot-${({ rifle: "rifle", sniper: "sniper", shotgun: "shotgun", smg: "smg", heavy: "heavy" })[selectedWeapon.class] ?? "pistol"}`);
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   raycaster.far = 44;
   const enemyMeshes = agentsInWorld.filter((actor) => actor.alive && actor.side !== activeSide).map((actor) => actor.mesh);
@@ -1441,6 +1455,8 @@ function shootPlayer() {
     applyDamage(hitActor, baseDamage * falloff, playerActor);
   }
   makeTracer(camera.position.clone(), hitPoint, selectedAgent.color, .11);
+  vfx.muzzleFlash(camera.position.clone().addScaledVector(raycaster.ray.direction, .9), raycaster.ray.direction.clone(), selectedAgent.color);
+  if (hit) vfx.impact(hitPoint, raycaster.ray.direction.clone().negate(), hitActor ? selectedAgent.color : 0xcccccc);
   if (hitActor) {
     dom.crosshair.style.transform = "translate(-50%,-50%) scale(1.45)";
     setTimeout(() => { dom.crosshair.style.transform = "translate(-50%,-50%) scale(1)"; }, 80);
@@ -1484,6 +1500,7 @@ function reload() {
   isReloading = true;
   reloadTimer = 1.45;
   showToast("RECARREGANDO...");
+  audio.sfx("reload");
   updateHealthHud();
 }
 
@@ -1498,6 +1515,9 @@ function useAbility(actor = playerActor) {
   const enemies = agentsInWorld.filter((candidate) => candidate.alive && candidate.side !== actor.side);
   const origin = camera.position.clone();
   abilityCooldown = selectedAgent.kind === "slow" ? 18 : 15;
+  audio.sfx(`ability-${selectedAgent.kind}`);
+  postfx.kick("ability", .8);
+  vfx.abilityEffect(selectedAgent.kind, actor.mesh.position.clone(), forward.clone().setY(0).normalize(), selectedAgent.color, { radius: 2, range: 12 });
 
   if (selectedAgent.kind === "dash") {
     const start = actor.mesh.position.clone();
@@ -1745,6 +1765,7 @@ function updatePlayerInteraction(delta) {
     } else {
       economyWallet = awardObjective(economyWallet, "defuse");
       updateWalletHud();
+      audio.sfx("spike-defuse");
       finishRound("defend", "SPIKE DESARMADA · ROUND DOS CTs");
     }
   }
@@ -1777,6 +1798,8 @@ function plantSpike(carrier, siteName) {
   carrier.isSpikeCarrier = false;
   createEffect(spikeMesh.position.clone(), 0xff704a, 1.3, .8);
   setMessage("SPIKE PLANTADA", 2);
+  audio.sfx("spike-plant");
+  audio.music("tension");
   showToast(`SITE ${siteName} · DEFENDA O OBJETIVO`);
   updateObjectiveHud();
 }
@@ -1847,6 +1870,8 @@ function finishRound(winner, reason) {
   dom.attackScore.textContent = roundWins.attack;
   dom.defendScore.textContent = roundWins.defend;
   nextRoundTimer = 5;
+  audio.sfx(playerWonRound ? "round-win" : "round-lose");
+  audio.music("match");
   interactionHeld = false;
   dom.interaction.classList.remove("visible");
   dom.roundTitle.textContent = winner === activeSide ? "ROUND VENCIDO" : "ROUND PERDIDO";
@@ -2135,29 +2160,7 @@ function updateHud(delta) {
 }
 
 function updateEffects(delta) {
-  for (let index = tracers.length - 1; index >= 0; index--) {
-    const tracer = tracers[index];
-    tracer.life -= delta;
-    tracer.mesh.material.opacity = clamp(tracer.life / tracer.max, 0, 1);
-    if (tracer.life <= 0) {
-      scene.remove(tracer.mesh);
-      tracer.mesh.geometry.dispose();
-      tracer.mesh.material.dispose();
-      tracers.splice(index, 1);
-    }
-  }
-  for (let index = visualEffects.length - 1; index >= 0; index--) {
-    const effect = visualEffects[index];
-    effect.life -= delta;
-    effect.mesh.material.opacity = clamp(effect.life / effect.max, 0, .85);
-    effect.mesh.scale.setScalar(1 + (1 - effect.life / effect.max) * 1.25);
-    if (effect.life <= 0) {
-      scene.remove(effect.mesh);
-      effect.mesh.geometry.dispose();
-      effect.mesh.material.dispose();
-      visualEffects.splice(index, 1);
-    }
-  }
+  vfx.update(delta);
 }
 
 function animate() {
@@ -2219,7 +2222,8 @@ function animate() {
     updateHud(delta);
   }
   updateEffects(delta);
-  renderer.render(scene, camera);
+  audio.setListener(camera);
+  postfx.render(delta);
 }
 
 function addLobbyEnvironment() {
