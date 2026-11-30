@@ -84,6 +84,7 @@ let activeWeaponSlot = 2;
 let lastWeaponSlot = 2;
 let playerNickname = "";
 let graphicsQuality = "medium";
+let mouseSensitivity = 1;
 
 let sunLight = null;
 let agentPreviewRenderer = null;
@@ -1069,9 +1070,10 @@ function makeAgentModel(agent, side) {
 
 function createPlayerWeapon() {
   const weapon = renderWeaponModel(selectedWeapon);
-  weapon.position.set(.31, -.27, -.58);
+  weapon.scale.setScalar(.52);
+  weapon.position.set(.27, -.23, -.62);
   camera.add(weapon);
-  weapon.userData.baseY = -.27;
+  weapon.userData.baseY = -.23;
   return weapon;
 }
 
@@ -1226,7 +1228,7 @@ function startRound() {
   nextRoundTimer = 0;
   gameElapsed = 0;
   camera.position.set(activeSide === "attack" ? -20 : 20, 1.68, 0);
-  camera.rotation.set(0, activeSide === "attack" ? Math.PI / 2 : -Math.PI / 2, 0);
+  camera.rotation.set(0, activeSide === "attack" ? -Math.PI / 2 : Math.PI / 2, 0);
   look.set(camera.rotation.y, 0);
   if (playerWeapon) playerWeapon.visible = true;
   dom.roundClock.textContent = String(roundSeconds).padStart(2, "0");
