@@ -1,0 +1,25 @@
+{
+  "items": [
+    { "id": "competitive", "name": "Competitivo", "tag": "RANQUEADA", "description": "Partidas táticas até 7 rounds, bots difíceis e pontos de ranque.", "players": "5v5 · bots", "duration": "20–30 min", "available": true, "requires": "training", "lockReason": "Conclua o Treino para liberar o ranqueado.", "rules": { "type": "tactical", "winTo": 7, "swapAfter": 6, "maxRounds": 13, "difficulty": "hard", "ranked": true } },
+    { "id": "unranked", "name": "Não ranqueado", "tag": "PADRÃO", "description": "Regras táticas completas até 7 rounds, sem alterar seu ranque.", "players": "5v5 · bots", "duration": "18–25 min", "available": true, "rules": { "type": "tactical", "winTo": 7, "swapAfter": 6, "maxRounds": 13, "difficulty": "normal" } },
+    { "id": "quick", "name": "Partida rápida", "tag": "RECOMENDADO", "description": "Rounds curtos contra bots para entrar direto na ação.", "players": "5v5 · bots", "duration": "10–15 min", "available": true, "rules": { "type": "tactical", "winTo": 6, "swapAfter": 6, "maxRounds": 12, "difficulty": "normal" } },
+    { "id": "deathmatch", "name": "Mata-mata", "tag": "AQUECIMENTO", "description": "Confronto por equipes com respawn: 25 abates ou 4 minutos.", "players": "5v5 · bots", "duration": "4 min", "available": true, "rules": { "type": "deathmatch", "killLimit": 25, "timeLimit": 240, "respawn": 3, "difficulty": "normal" } },
+    { "id": "arms-race", "name": "Corrida armamentista", "tag": "PROGRESSÃO", "description": "Troque de arma a cada abate. Termine com a faca antes dos 5 minutos.", "players": "5v5 · bots", "duration": "5 min", "available": true, "rules": { "type": "armsrace", "timeLimit": 300, "respawn": 3, "difficulty": "normal", "enemyKillLimit": 30 } },
+    { "id": "rotation", "name": "Modo rotativo", "tag": "EVENTO DO DIA", "description": "Rodadas curtas com um modificador que muda todo dia.", "players": "5v5 · bots", "duration": "10 min", "available": true, "rules": { "type": "tactical", "winTo": 5, "swapAfter": 5, "maxRounds": 9, "difficulty": "normal", "rotating": true } },
+    { "id": "training", "name": "Treino", "tag": "CAMPO DE TESTE", "description": "Alvos parados, créditos e munição livres. Abata 8 alvos para concluir.", "players": "Solo", "duration": "Livre", "available": true, "rules": { "type": "training", "targets": 8, "respawn": 1.5 } },
+    { "id": "custom", "name": "Personalizada", "tag": "SALA LOCAL", "description": "Escolha mapa, equipe, dificuldade e rounds para vencer.", "players": "5v5 · bots", "duration": "Variável", "available": true, "rules": { "type": "tactical", "winTo": 6, "swapAfter": 6, "maxRounds": 12, "difficulty": "normal", "custom": true } }
+  ],
+  "difficulties": {
+    "easy": { "label": "FÁCIL", "accuracy": 0.7, "damage": 0.75, "reaction": [0.8, 1.6], "speed": 0.9 },
+    "normal": { "label": "NORMAL", "accuracy": 1, "damage": 1, "reaction": [0.47, 1.02], "speed": 1 },
+    "hard": { "label": "DIFÍCIL", "accuracy": 1.25, "damage": 1.2, "reaction": [0.3, 0.7], "speed": 1.1 }
+  },
+  "modifiers": [
+    { "id": "pistols", "name": "SÓ PISTOLAS", "description": "A loja vende apenas pistolas.", "shop": "secondary" },
+    { "id": "cooldowns", "name": "HABILIDADES ACELERADAS", "description": "Recarga das habilidades 60% menor.", "abilityCooldown": 0.4 },
+    { "id": "agile", "name": "MOVIMENTO ÁGIL", "description": "Todos se movem 25% mais rápido.", "speed": 1.25 },
+    { "id": "heavy", "name": "ARMADURA PESADA", "description": "Todos começam com 150 de vida.", "health": 150 },
+    { "id": "rich", "name": "CRÉDITOS FARTOS", "description": "Todos começam com ¢9000.", "credits": 9000 }
+  ],
+  "armsRace": ["sidearm-pistol", "iron-revolver", "switch-pistol", "striker-smg", "vector-smg", "ion-carbine", "pulse-rifle", "arc-rifle", "breach-shotgun", "longshot-sniper", "field-knife"]
+}
