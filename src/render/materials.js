@@ -22,6 +22,7 @@ export function createMaterial(color) {
   let material = toonCache.get(key);
   if (!material) {
     material = new THREE.MeshToonMaterial({ color: key, gradientMap: toonGradient });
+    material.userData.shared = true;
     toonCache.set(key, material);
   }
   return material;
@@ -38,12 +39,14 @@ export function createBasicMaterial(color) {
   let material = basicCache.get(key);
   if (!material) {
     material = new THREE.MeshBasicMaterial({ color: key });
+    material.userData.shared = true;
     basicCache.set(key, material);
   }
   return material;
 }
 
 export const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0x101515, side: THREE.BackSide });
+outlineMaterial.userData.shared = true;
 
 /**
  * Adiciona contorno cel-shaded a TODAS as malhas do modelo (inclusive hierarquias articuladas):
