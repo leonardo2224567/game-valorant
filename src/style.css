@@ -354,3 +354,17 @@ kbd { padding: 3px 4px; border: 1px solid rgba(238,233,223,.2); color: #d3d4ca; 
   .team-rail { width: 77px; }.rail-agent { grid-template-columns: 13px 1fr auto; }.rail-name { font-size: 11px; }.rail-mark { font-size: 13px; }.rail-health { font-size: 11px; }.weapon-name { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ===== Acessibilidade ===== */
+.setting-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--orange); }
+.setting-row input[type="color"] { width: 44px; height: 30px; border: 1px solid rgba(255,255,255,.25); background: none; padding: 0; }
+.settings-card { max-height: 90vh; overflow-y: auto; }
+.team-rail, .player-status, .weapon-status, .bottom-objective, .kill-feed, .scoreboard, .ability-hud { zoom: var(--ui-scale, 1); }
+.crosshair { scale: var(--xh-size, 1); }
+.crosshair span { background: var(--xh-color, rgba(247,246,232,.92)); }
+:root.high-contrast { --panel-contrast: 1; }
+:root.high-contrast .rail-agent, :root.high-contrast .scoreboard, :root.high-contrast .player-status, :root.high-contrast .weapon-status, :root.high-contrast .ability-hud, :root.high-contrast .bottom-objective { background: rgba(0,0,0,.88) !important; border-color: rgba(255,255,255,.55) !important; }
+:root.high-contrast body, :root.high-contrast { color: #fff; }
+:root.high-contrast small, :root.high-contrast .kicker { color: #fff !important; opacity: 1 !important; }
+:root.reduce-motion *, :root.reduce-motion *::before, :root.reduce-motion *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }

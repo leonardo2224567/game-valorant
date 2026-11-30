@@ -5,6 +5,10 @@ import { applyDeath, awardKill, awardObjective, awardRound, buyItem, createWalle
 import { createAudio } from "./audio/audio.js";
 import { createPostFX } from "./render/postfx.js";
 import { createVFX } from "./render/vfx.js";
+import { MAPS } from "./data/maps.js";
+import { createWorld } from "./world/world.js";
+import { applySettings, loadSettings, onSettingsChange, settings as a11y, updateSetting } from "./core/settings.js";
+import { createCharacter } from "./render/characters.js";
 import "./style.css";
 
 const AGENTS = [
@@ -26,13 +30,6 @@ const AGENTS = [
 ];
 const MATCH_MODES = modeCatalog.items;
 
-const MAPS = [
-  { id: "walls", name: "Muralha Maria", place: "MURALHAS · ATTACK ON TITAN", sky: 0x87928b, fog: 0x4b5a54, ground: 0x50564e, path: 0x777765, wall: 0x747467, roof: 0x765145, accent: 0xdb8057, plant: 0x9da98b },
-  { id: "leaf", name: "Vila da Folha", place: "KONOHA · NARUTO", sky: 0x829b91, fog: 0x42554a, ground: 0x485544, path: 0x807458, wall: 0x817b68, roof: 0x923f36, accent: 0xd45a43, plant: 0xc8aa61 },
-  { id: "karakura", name: "Hueco Mundo", place: "PLANO ESPIRITUAL · BLEACH", sky: 0x728791, fog: 0x344c58, ground: 0x414d52, path: 0x68777a, wall: 0x677477, roof: 0x44545c, accent: 0x67c6bb, plant: 0xd39c63 },
-  { id: "demonfall", name: "Namekusei", place: "PLANÍCIE ALIENÍGENA · DRAGON BALL", sky: 0x778276, fog: 0x354337, ground: 0x394538, path: 0x89714f, wall: 0x665743, roof: 0x7d4539, accent: 0xc9754e, plant: 0x84a574 },
-  { id: "jujutsu", name: "Shibuya", place: "TÓQUIO · JUJUTSU KAISEN", sky: 0x7b8995, fog: 0x394852, ground: 0x4a555b, path: 0x73716b, wall: 0x59646b, roof: 0x343e4d, accent: 0x897cca, plant: 0x78b6a8 }
-];
 
 const WEAPONS = weaponCatalog.items.filter((weapon) => weapon.slot !== "melee");
 const KNIFE = weaponCatalog.items.find((weapon) => weapon.slot === "melee");
@@ -68,8 +65,6 @@ document.addEventListener("click", (event) => { if (event.target.closest("button
 
 const clock = new THREE.Clock();
 const raycaster = new THREE.Raycaster();
-const blockers = [];
-const colliders = [];
 const agentsInWorld = [];
 const tracers = [];
 const visualEffects = [];
@@ -95,7 +90,6 @@ let playerNickname = "";
 let graphicsQuality = "medium";
 let mouseSensitivity = 1;
 
-let sunLight = null;
 let agentPreviewRenderer = null;
 let arsenalPreviewRenderer = null;
 let agentPreviewScene = null;
@@ -141,7 +135,8 @@ let lookTouchId = null;
 let previousTouchLook = null;
 let roundEnded = false;
 let profileStats = { kills: 0, wins: 0, matches: 0, rounds: 0, lastMatch: "" };
-let menuParticles = null;
+let world = null;
+let mapSeed = 1;
 let economyWallet = createWallet();
 let lossStreak = 0;
 let roundWasPlanted = false;
@@ -190,7 +185,8 @@ function buildLobby() {
     if (card) selectMap(card.dataset.mapId);
   });
   dom.mapRegenerate.addEventListener("click", () => {
-    if (worldReady) buildWorld(selectedMap);
+    mapSeed = (mapSeed * 1103515245 + 12345) % 2147483647;
+    buildWorld(selectedMap);
     showToast("LAYOUT RECONFIGURADO");
   });
   dom.modeGrid.addEventListener("click", (event) => {
@@ -456,11 +452,7 @@ function applyGraphicsSettings() {
   postfx.setQuality(graphicsQuality);
   vfx.setQuality(graphicsQuality);
   renderer.shadowMap.enabled = settings.shadows;
-  if (sunLight) {
-    sunLight.castShadow = settings.shadows;
-    sunLight.shadow.mapSize.set(settings.mapSize, settings.mapSize);
-    sunLight.shadow.needsUpdate = true;
-  }
+  world?.setQuality(graphicsQuality);
 }
 
 function renderArsenalOptions() {
@@ -712,13 +704,6 @@ function updateMapPreview() {
   preview.style.background = `radial-gradient(ellipse at 48% 50%, #${accent}3d, transparent 55%), linear-gradient(145deg, #27332f, #17211f 57%, #121a1c)`;
 }
 
-function addSolid(mesh) {
-  scene.add(mesh);
-  colliders.push(mesh);
-  if (mesh.userData.blocksVision !== false) blockers.push(mesh);
-  return mesh;
-}
-
 function createMaterial(color, roughness = 1, metalness = .02) {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonGradient, flatShading: false });
 }
@@ -740,344 +725,16 @@ function addToonOutline(model) {
   model.add(outlines);
 }
 
-function createMenuParticles() {
-  const positions = new Float32Array(420 * 3);
-  const colors = new Float32Array(420 * 3);
-  const warm = new THREE.Color(0xef704a);
-  const cool = new THREE.Color(0x70b8a4);
-  for (let index = 0; index < 420; index++) {
-    positions[index * 3] = random(-30, 30);
-    positions[index * 3 + 1] = random(.2, 11);
-    positions[index * 3 + 2] = random(-30, 30);
-    const color = Math.random() > .72 ? warm : cool;
-    colors[index * 3] = color.r;
-    colors[index * 3 + 1] = color.g;
-    colors[index * 3 + 2] = color.b;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  const material = new THREE.PointsMaterial({ size: .075, vertexColors: true, transparent: true, opacity: .72, depthWrite: false, sizeAttenuation: true, blending: THREE.AdditiveBlending });
-  menuParticles = new THREE.Points(geometry, material);
-  menuParticles.frustumCulled = false;
-  scene.add(menuParticles);
-}
-
-function box(x, y, z, width, height, depth, color, options = {}) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), createMaterial(color, options.roughness ?? .9, options.metalness ?? .02));
-  mesh.position.set(x, y, z);
-  mesh.castShadow = options.castShadow ?? true;
-  mesh.receiveShadow = options.receiveShadow ?? true;
-  if (options.rotation) mesh.rotation.y = options.rotation;
-  return mesh;
-}
-
-function addCover(x, z, width, depth, height, tint, map = selectedMap, style = "building") {
-  const bodyColor = new THREE.Color(tint);
-  if (style === "building") {
-    const body = box(x, height / 2, z, width, height, depth, bodyColor, { castShadow: true });
-    addSolid(body);
-    const roofHeight = Math.max(.8, height * .2);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(width, depth) * .72, roofHeight, 4), createMaterial(map.roof, .92));
-    roof.rotation.y = Math.PI / 4;
-    roof.position.set(x, height + roofHeight / 2 - .12, z);
-    roof.scale.set(1, 1, Math.min(width, depth) / Math.max(width, depth));
-    roof.castShadow = true;
-    scene.add(roof);
-    const trim = box(x, Math.min(height - .18, 2.1), z + depth / 2 + .035, width * .66, .08, .08, map.accent, { castShadow: false });
-    scene.add(trim);
-    const windowMaterial = createMaterial(map.plant, .4, .1);
-    for (const offset of [-.28, .28]) {
-      const windowPane = new THREE.Mesh(new THREE.BoxGeometry(.48, .72, .045), windowMaterial);
-      windowPane.position.set(x + offset * width * .65, Math.min(height - .42, 1.45), z + depth / 2 + .06);
-      scene.add(windowPane);
-    }
-  } else if (style === "wall") {
-    addSolid(box(x, height / 2, z, width, height, depth, bodyColor));
-    const stripe = box(x, height + .08, z, width + .2, .16, depth + .2, map.accent, { castShadow: false });
-    scene.add(stripe);
-  } else {
-    addSolid(box(x, height / 2, z, width, height, depth, bodyColor));
-    const postLeft = box(x - width * .45, height * .58, z, .18, height * .9, depth * 1.14, map.accent);
-    const postRight = box(x + width * .45, height * .58, z, .18, height * .9, depth * 1.14, map.accent);
-    const beam = box(x, height * 1.02, z, width * 1.2, .24, depth * 1.14, map.accent);
-    scene.add(postLeft, postRight, beam);
-  }
-}
-
 function buildWorld(map) {
-  if (menuParticles) {
-    menuParticles.geometry.dispose();
-    menuParticles.material.dispose();
-    menuParticles = null;
-  }
   scene.clear();
-  blockers.length = 0;
-  colliders.length = 0;
-  const bg = new THREE.Color(map.sky);
-  scene.background = bg;
-  scene.fog = new THREE.Fog(map.fog, 25, 66);
+  if (world) world.dispose();
+  world = createWorld(map, { seed: mapSeed, quality: graphicsQuality, reducedMotion: false });
+  scene.add(world.group);
   scene.add(camera);
-
-  const hemi = new THREE.HemisphereLight(0xe4e6d9, map.ground, 2.15);
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffdfbd, 3.15);
-  sunLight = sun;
-  sun.position.set(-14, 25, -8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -34;
-  sun.shadow.camera.right = 34;
-  sun.shadow.camera.top = 34;
-  sun.shadow.camera.bottom = -34;
-  sun.shadow.bias = -.0004;
-  scene.add(sun);
-
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(62, 62), createMaterial(map.ground, .98));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -.12;
-  floor.receiveShadow = true;
-  addSolid(floor);
-
-  const arenaPath = new THREE.Mesh(new THREE.PlaneGeometry(23, 8), createMaterial(map.path, .95));
-  arenaPath.rotation.x = -Math.PI / 2;
-  arenaPath.position.set(0, -.105, 0);
-  arenaPath.receiveShadow = true;
-  scene.add(arenaPath);
-
-  for (let offset = -1; offset <= 1; offset++) {
-    const laneLine = box(0, -.09, offset * 3.5, 46, .018, .035, new THREE.Color(map.plant).multiplyScalar(.42), { castShadow: false, receiveShadow: false });
-    scene.add(laneLine);
-  }
-
-  const perimeterColor = new THREE.Color(map.wall).multiplyScalar(.76);
-  for (const point of [[0, -28, 56, 1], [0, 28, 56, 1], [-28, 0, 1, 56], [28, 0, 1, 56]]) {
-    const wall = box(point[0], 2.2, point[1], point[2], 4.4, point[3], perimeterColor);
-    addSolid(wall);
-  }
-
-  if (map.id === "walls") {
-    for (const x of [-21, -17, 17, 21]) {
-      addCover(x, -11, 4.5, 4.2, random(3.3, 5.1), map.wall, map, "building");
-      addCover(x, 11, 4.5, 4.2, random(3.2, 5.4), map.wall, map, "building");
-    }
-    for (const x of [-19, 19]) addCover(x, 0, 6, 2, 6.6, perimeterColor, map, "wall");
-    for (const site of Object.values(sitePositions)) {
-      for (const [dx, dz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) addCover(site.x + dx, site.z + dz, 1.7, 1.7, 1.25, map.wall, map, "wall");
-    }
-  } else if (map.id === "leaf") {
-    for (const x of [-20, -15, 15, 20]) {
-      addCover(x, -12, 4, 4.5, random(4, 7), map.wall, map, "building");
-      addCover(x, 12, 4, 4.5, random(3.5, 6), map.wall, map, "building");
-    }
-    for (const x of [-8, 0, 8]) addCover(x, -8, 2.7, 1.8, 1.3, map.wall, map, "wall");
-    addCover(0, -17, 8, 1.4, 4.2, map.wall, map, "gate");
-    for (const site of Object.values(sitePositions)) {
-      addCover(site.x, -4, 2.2, 2.2, 1.5, map.wall, map, "wall");
-      addCover(site.x, 4, 2.2, 2.2, 1.5, map.wall, map, "wall");
-    }
-  } else if (map.id === "karakura") {
-    for (const x of [-21, -16, 16, 21]) {
-      const height = random(5, 10);
-      const tall = box(x, height / 2, -12, 5, height, 5, map.wall);
-      addSolid(tall);
-      const windows = box(x, height / 2, -9.44, 3.1, height * .72, .05, map.plant, { castShadow: false, receiveShadow: false });
-      scene.add(windows);
-      const low = box(x, 2, 12, 4, 4, 4, map.wall);
-      addSolid(low);
-    }
-    for (const x of [-7, 7]) {
-      const cover = box(x, 1, 0, 1.3, 2, 5, map.path);
-      addSolid(cover);
-    }
-    for (const site of Object.values(sitePositions)) {
-      for (const [dx, dz] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) addCover(site.x + dx, site.z + dz, 2, 2, 1.5, map.wall, map, "wall");
-    }
-  } else if (map.id === "demonfall") {
-    for (const x of [-24, -19, -14, 14, 19, 24]) {
-      for (const z of [-12, 12]) {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.18, .34, 4.2, 8), createMaterial(0x4d3b2c));
-        trunk.position.set(x + random(-.4, .4), 2.1, z + random(-1, 1));
-        trunk.castShadow = true;
-        scene.add(trunk);
-        for (let layer = 0; layer < 3; layer++) {
-          const foliage = new THREE.Mesh(new THREE.ConeGeometry(1.7 - layer * .3, 2.8, 7), createMaterial(layer % 2 ? 0x395442 : 0x46614a));
-          foliage.position.set(trunk.position.x, 3.3 + layer * 1.2, trunk.position.z);
-          foliage.castShadow = true;
-          scene.add(foliage);
-        }
-      }
-    }
-    for (const x of [-11, 11]) {
-      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(.075, .12, 4.8, 8), createMaterial(0x51402e));
-      lantern.position.set(x, 2.4, -7);
-      scene.add(lantern);
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(.6, .55, .6), new THREE.MeshBasicMaterial({ color: 0xe5a55b }));
-      glow.position.set(x, 4.5, -7);
-      scene.add(glow);
-      const light = new THREE.PointLight(0xe79b53, .8, 9);
-      light.position.set(x, 4.6, -7);
-      scene.add(light);
-    }
-    const train = box(0, .85, -17, 10, 1.7, 2.2, 0x714e3a);
-    addSolid(train);
-    const trainRoof = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 10, 10, 1, false, 0, Math.PI), createMaterial(0x9b6950));
-    trainRoof.rotation.z = Math.PI / 2;
-    trainRoof.position.set(0, 1.65, -17);
-    scene.add(trainRoof);
-    for (const site of Object.values(sitePositions)) {
-      for (const [dx, dz] of [[-3.5, 0], [3.5, 0], [0, -3.5], [0, 3.5]]) addCover(site.x + dx, site.z + dz, 2.4, 2.4, 1.7, map.wall, map, "wall");
-    }
-  } else {
-    for (const x of [-22, -17, 17, 22]) {
-      addCover(x, -13, 4.3, 4.5, random(5.5, 8), map.wall, map, "building");
-      addCover(x, 13, 4.3, 4.5, random(5, 7.2), map.wall, map, "building");
-    }
-    addCover(0, -19, 9, 1.7, 3.6, map.wall, map, "gate");
-    for (const x of [-8, 8]) {
-      for (const z of [-8, 8]) {
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.55, .72, 3.7, 8), createMaterial(map.wall, .8));
-        pillar.position.set(x, 1.85, z);
-        pillar.castShadow = true;
-        pillar.receiveShadow = true;
-        addSolid(pillar);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(.82, .82, .24, 8), createMaterial(map.accent, .65));
-        cap.position.set(x, 3.77, z);
-        scene.add(cap);
-      }
-    }
-    for (const site of Object.values(sitePositions)) {
-      addCover(site.x, -4, 2.3, 2.3, 1.6, map.wall, map, "wall");
-      addCover(site.x, 4, 2.3, 2.3, 1.6, map.wall, map, "wall");
-    }
-  }
-
-  for (const name of ["A", "B"]) {
-    const position = sitePositions[name];
-    const ring = new THREE.Mesh(new THREE.RingGeometry(2.7, 2.84, 48), new THREE.MeshBasicMaterial({ color: name === "A" ? map.accent : map.plant, transparent: true, opacity: .75, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(position.x, .025, position.z);
-    scene.add(ring);
-    const labelCanvas = document.createElement("canvas");
-    labelCanvas.width = 128;
-    labelCanvas.height = 128;
-    const context = labelCanvas.getContext("2d");
-    context.fillStyle = "rgba(12,15,15,.72)";
-    context.fillRect(0, 0, 128, 128);
-    context.strokeStyle = name === "A" ? `#${new THREE.Color(map.accent).getHexString()}` : `#${new THREE.Color(map.plant).getHexString()}`;
-    context.lineWidth = 5;
-    context.strokeRect(6, 6, 116, 116);
-    context.fillStyle = "#f0ede3";
-    context.font = "bold 76px sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(name, 64, 68);
-    const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(labelCanvas), transparent: true, depthTest: false }));
-    marker.scale.set(2.2, 2.2, 1);
-    marker.position.set(position.x, 3.5, position.z);
-    marker.userData.blocksVision = false;
-    scene.add(marker);
-  }
-
-  const haze = new THREE.Mesh(new THREE.PlaneGeometry(62, 62), new THREE.MeshBasicMaterial({ color: map.accent, transparent: true, opacity: .025, side: THREE.DoubleSide, depthWrite: false }));
-  haze.rotation.x = -Math.PI / 2;
-  haze.position.y = .02;
-  scene.add(haze);
-
+  scene.background = new THREE.Color(map.sky);
+  scene.fog = new THREE.Fog(map.fog, map.fogNear ?? 25, map.fogFar ?? 66);
+  vfx.attach?.(scene);
   worldReady = true;
-  if (!matchActive) createMenuParticles();
-  applyGraphicsSettings();
-  if (matchActive) resetAgentsForRound();
-}
-
-function makeAgentModel(agent, side) {
-  const group = new THREE.Group();
-  group.userData.agent = agent;
-  const ally = side === activeSide;
-  const uniformColor = new THREE.Color(agent.color).lerp(new THREE.Color(ally ? 0x3b756c : 0x92503e), .34);
-  const trim = ally ? 0x73cbb6 : 0xed7859;
-  const dark = 0x202729;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.33, .64, 3, 8), createMaterial(uniformColor, .72, .08));
-  torso.position.y = 1.04;
-  torso.castShadow = true;
-  group.add(torso);
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(.47, .37, .18), createMaterial(agent.color, .62, .08));
-  chest.position.set(0, 1.17, -.225);
-  chest.castShadow = true;
-  group.add(chest);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.22, 12, 8), createMaterial(0xe0bba0, .9));
-  head.scale.set(.89, 1.08, .92);
-  head.position.y = 1.79;
-  head.castShadow = true;
-  group.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(.235, 9, 6), createMaterial(agent.color, .95));
-  hair.scale.set(1, .63, 1.02);
-  hair.position.set(0, 1.94, -.012);
-  hair.castShadow = true;
-  group.add(hair);
-  for (const [x, z, tilt] of [[-.14, -.015, -.42], [0, -.07, 0], [.14, -.015, .42]]) {
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(.105, .3, 7), createMaterial(agent.color, .92));
-    spike.position.set(x, 2.1, z);
-    spike.rotation.z = tilt;
-    group.add(spike);
-  }
-  for (const x of [-.075, .075]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(.035, .025, .018), createMaterial(0x252729, .7));
-    eye.position.set(x, 1.8, -.195);
-    group.add(eye);
-  }
-
-  for (const x of [-.14, .14]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.105, .46, 2, 6), createMaterial(dark, .85));
-    leg.position.set(x, .39, 0);
-    leg.castShadow = true;
-    group.add(leg);
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), createMaterial(trim, .7));
-    shoulder.scale.set(1.2, .82, .9);
-    shoulder.position.set(x * 2.05, 1.38, 0);
-    shoulder.castShadow = true;
-    group.add(shoulder);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.075, .43, 2, 6), createMaterial(uniformColor, .75));
-    arm.position.set(x * 2.25, 1.04, -.05);
-    arm.rotation.z = x < 0 ? -.08 : .08;
-    group.add(arm);
-  }
-
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(.045, .045, .62), createMaterial(agent.color, .35, .35));
-  blade.position.set(.28, 1.05, -.49);
-  group.add(blade);
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(.53, .11, .33), createMaterial(dark, .75));
-  belt.position.y = .73;
-  group.add(belt);
-  const identifier = new THREE.Mesh(new THREE.SphereGeometry(.06, 8, 6), new THREE.MeshBasicMaterial({ color: trim }));
-  identifier.position.set(0, 2.08, 0);
-  group.add(identifier);
-  if (agent.id === "mikasa" || agent.id === "levi") {
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(.29, .085, 8, 22), createMaterial(agent.id === "mikasa" ? 0x963a34 : 0x52625d, .76));
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 1.61;
-    group.add(scarf);
-  } else if (agent.id === "gojo" || agent.id === "kakashi" || agent.id === "itachi") {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(.46, .12, .39), createMaterial(agent.id === "itachi" ? 0x8793a0 : 0x22272b, .48));
-    band.position.set(0, 1.86, -.19);
-    group.add(band);
-  } else if (agent.id === "naruto" || agent.id === "sasuke") {
-    const headband = new THREE.Mesh(new THREE.BoxGeometry(.46, .09, .42), createMaterial(0x323b40, .45));
-    headband.position.set(0, 1.96, -.01);
-    group.add(headband);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(.17, .065, .025), createMaterial(0xc0b8a0, .33, .4));
-    plate.position.set(0, 1.96, -.222);
-    group.add(plate);
-  } else if (agent.id === "tanjiro" || agent.id === "rengoku" || agent.id === "zenitsu") {
-    const haoriColor = agent.id === "tanjiro" ? 0x3c836e : agent.id === "zenitsu" ? 0xe2c751 : 0xd0a349;
-    const haori = new THREE.Mesh(new THREE.BoxGeometry(.72, .7, .13), createMaterial(haoriColor, .78));
-    haori.position.set(0, 1.12, .16);
-    group.add(haori);
-  }
-  addToonOutline(group);
-  scene.add(group);
-  return group;
 }
 
 function createPlayerWeapon() {
@@ -1092,7 +749,7 @@ function createPlayerWeapon() {
 let playerWeapon = createPlayerWeapon();
 
 function resetAgentsForRound() {
-  for (const actor of agentsInWorld) scene.remove(actor.mesh);
+  for (const actor of agentsInWorld) { scene.remove(actor.mesh); actor.character?.dispose(); }
   agentsInWorld.length = 0;
   if (spikeMesh) scene.remove(spikeMesh);
   spikeMesh = null;
@@ -1112,11 +769,15 @@ function resetAgentsForRound() {
 function spawnTeam(roster, side) {
   const ordered = [...roster].sort((a, b) => Number(b.isPlayer) - Number(a.isPlayer));
   return ordered.map((entry, index) => {
-    const z = (index - 2) * 3.3 + random(-.65, .65);
+    const slot = [2, 1, 3, 0, 4][index] ?? index;
+    const z = entry.isPlayer ? 0 : (slot - 2) * 3.3 + random(-.5, .5);
     const spawnX = side === "attack" ? -20 : 20;
-    const mesh = makeAgentModel(entry.agent, side);
+    const character = createCharacter(entry.agent, { ally: side === activeSide });
+    const mesh = character.group;
+    character.play("spawn");
+    scene.add(mesh);
     if (entry.isPlayer) mesh.visible = false;
-    mesh.position.set(spawnX + random(-.5, .5), 0, z);
+    mesh.position.set(entry.isPlayer ? spawnX : spawnX + random(-.5, .5), 0, z);
     const actor = {
       agent: entry.agent,
       side,
@@ -1127,6 +788,8 @@ function spawnTeam(roster, side) {
       alive: true,
       nextShot: random(.2, 1.4),
       nextAbility: random(5, 9),
+      character,
+      lastPos: mesh.position.clone(),
       slowedUntil: 0,
       dashUntil: 0,
       isSpikeCarrier: false,
@@ -1172,7 +835,6 @@ function startMatch() {
   matchActive = true;
   paused = false;
   roundEnded = false;
-  if (menuParticles) menuParticles.visible = false;
   dom.lobby.classList.add("hidden");
   dom.hud.classList.remove("hidden");
   document.getElementById("ability-hud").classList.remove("hidden");
@@ -1310,13 +972,7 @@ function nearestLivingEnemy(actor) {
 }
 
 function clearShot(from, to) {
-  const direction = new THREE.Vector3().subVectors(to, from);
-  const distance = direction.length();
-  direction.normalize();
-  raycaster.set(from, direction);
-  raycaster.far = distance;
-  const hits = raycaster.intersectObjects(blockers, false);
-  return hits.length === 0 || hits[0].distance > distance - .45;
+  return !world.segmentBlocked(from, to);
 }
 
 function fireAt(actor, target, damage = 15) {
@@ -1370,6 +1026,7 @@ function applyDamage(target, amount, source) {
     remaining -= absorbed;
   }
   target.hp -= remaining;
+  if (!target.isPlayer) target.character.play("hit");
   if (target.isPlayer) {
     audio.sfx("hurt");
     postfx.kick("damage", Math.min(1, amount / 40));
@@ -1385,7 +1042,8 @@ function applyDamage(target, amount, source) {
   if (target.hp <= 0) {
     target.hp = 0;
     target.alive = false;
-    target.mesh.visible = false;
+    if (target.isPlayer) target.mesh.visible = false;
+    else target.character.play("death");
     target.respawn = 0;
     vfx.death(target.mesh.position.clone().setY(1), target.agent.color);
     audio.sfx(source?.isPlayer ? "kill" : "death", { position: target.mesh.position });
@@ -1438,9 +1096,16 @@ function shootPlayer() {
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   raycaster.far = 44;
   const enemyMeshes = agentsInWorld.filter((actor) => actor.alive && actor.side !== activeSide).map((actor) => actor.mesh);
-  const hit = raycaster.intersectObjects([...blockers, ...enemyMeshes], true)[0];
+  let hit = raycaster.intersectObjects(enemyMeshes, true)[0];
+  const wallDistance = world.rayDistance(raycaster.ray.origin, raycaster.ray.direction, 44);
   let hitActor = null;
   let hitPoint = camera.position.clone().addScaledVector(raycaster.ray.direction, 38);
+  let hitWall = false;
+  if (hit && hit.distance > wallDistance) hit = null;
+  if (!hit && wallDistance !== Infinity) {
+    hitPoint = camera.position.clone().addScaledVector(raycaster.ray.direction, wallDistance);
+    hitWall = true;
+  }
   if (hit) {
     hitPoint = hit.point.clone();
     let current = hit.object;
@@ -1456,7 +1121,7 @@ function shootPlayer() {
   }
   makeTracer(camera.position.clone(), hitPoint, selectedAgent.color, .11);
   vfx.muzzleFlash(camera.position.clone().addScaledVector(raycaster.ray.direction, .9), raycaster.ray.direction.clone(), selectedAgent.color);
-  if (hit) vfx.impact(hitPoint, raycaster.ray.direction.clone().negate(), hitActor ? selectedAgent.color : 0xcccccc);
+  if (hit || hitWall) vfx.impact(hitPoint, raycaster.ray.direction.clone().negate(), hitActor ? selectedAgent.color : 0xcccccc);
   if (hitActor) {
     dom.crosshair.style.transform = "translate(-50%,-50%) scale(1.45)";
     setTimeout(() => { dom.crosshair.style.transform = "translate(-50%,-50%) scale(1)"; }, 80);
@@ -1580,31 +1245,11 @@ function angleDifference(a, b) {
 }
 
 function resolveMove(position) {
-  const half = .48;
-  position.x = clamp(position.x, -arenaBounds, arenaBounds);
-  position.z = clamp(position.z, -arenaBounds, arenaBounds);
-  for (const object of colliders) {
-    if (!object.geometry?.parameters || !object.position) continue;
-    if (object.rotation.y !== 0) continue;
-    const width = object.geometry.parameters.width;
-    const depth = object.geometry.parameters.depth;
-    const height = object.geometry.parameters.height;
-    if (!width || !depth || !height || object === scene.children[0]) continue;
-    const minX = object.position.x - width / 2 - half;
-    const maxX = object.position.x + width / 2 + half;
-    const minZ = object.position.z - depth / 2 - half;
-    const maxZ = object.position.z + depth / 2 + half;
-    if (position.x > minX && position.x < maxX && position.z > minZ && position.z < maxZ) {
-      const overlapX = Math.min(position.x - minX, maxX - position.x);
-      const overlapZ = Math.min(position.z - minZ, maxZ - position.z);
-      if (overlapX < overlapZ) position.x += position.x > object.position.x ? overlapX : -overlapX;
-      else position.z += position.z > object.position.z ? overlapZ : -overlapZ;
-    }
-  }
-  return position;
+  return world.resolveMove(position);
 }
 
 function useBotAbility(actor, target) {
+  actor.character?.play("ability");
   actor.nextAbility = gameElapsed + random(13, 19);
   const enemies = agentsInWorld.filter((candidate) => candidate.alive && candidate.side !== actor.side);
   const nearby = enemies.filter((candidate) => flatDistance(actor.mesh.position, candidate.mesh.position) < 6.5);
@@ -1643,6 +1288,8 @@ function useBotAbility(actor, target) {
   }
 }
 
+const waypoint = { x: 0, z: 0 };
+
 function updateBots(delta) {
   for (const actor of agentsInWorld) {
     if (!actor.alive || actor.isPlayer || phase === "buy" || phase === "preparation" || phase === "post") continue;
@@ -1663,26 +1310,32 @@ function updateBots(delta) {
 
     const canEngage = enemy && distance < 20 && distance > 3 && (distance < 9 || clearShot(position.clone().add(new THREE.Vector3(0, 1.5, 0)), enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0))));
     if (!canEngage) {
-      const dx = desired.x - position.x;
-      const dz = desired.z - position.z;
-      const length = Math.hypot(dx, dz);
-      const stopDistance = actor.isSpikeCarrier && phase !== "planted" ? 1.75 : 5.1;
-      if (length > stopDistance) {
+      const goalDistance = Math.hypot(desired.x - position.x, desired.z - position.z);
+      const stopDistance = actor.isSpikeCarrier && phase !== "planted" ? 1.2 : actor.side === "defend" && phase === "planted" ? 1.4 : 5.1;
+      let dx = desired.x - position.x;
+      let dz = desired.z - position.z;
+      if (goalDistance > stopDistance + 1 && world.stepToward(position, desired.x, desired.z, waypoint)) {
+        dx = waypoint.x - position.x;
+        dz = waypoint.z - position.z;
+      }
+      const length = goalDistance > stopDistance + 1 ? Math.hypot(dx, dz) : goalDistance;
+      if (goalDistance > stopDistance) {
         let speed = actor.agent.kind === "dash" ? 3.35 : 2.7;
         if (gameElapsed < actor.slowedUntil) speed *= .43;
         if (gameElapsed < actor.dashUntil) speed *= 1.7;
-        const step = Math.min(length - stopDistance, speed * delta);
-        position.add(new THREE.Vector3(dx / length * step, 0, dz / length * step));
+        const step = Math.min(Math.max(goalDistance - stopDistance, 0), speed * delta);
+        if (length > .001) position.add(new THREE.Vector3(dx / length * step, 0, dz / length * step));
         resolveMove(position);
         actor.mesh.rotation.y = Math.atan2(dx, dz);
         actor.step += delta * speed * 5;
-        actor.mesh.position.y = Math.abs(Math.sin(actor.step)) * .045;
       }
     }
 
     if (enemy && distance < 23 && distance > 1.1 && gameElapsed >= actor.nextShot && clearShot(position.clone().add(new THREE.Vector3(0, 1.55, 0)), enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0)))) {
       actor.nextShot = gameElapsed + random(.47, 1.02);
       fireAt(actor, enemy, actor.agent.kind === "beam" ? 17 : 13);
+      actor.character.play("fire");
+      actor.aimingUntil = gameElapsed + .8;
       actor.mesh.rotation.y = Math.atan2(enemy.mesh.position.x - position.x, enemy.mesh.position.z - position.z);
     }
 
@@ -1958,7 +1611,6 @@ function returnToLobby() {
   document.getElementById("ability-hud").classList.add("hidden");
   dom.touchControls.classList.add("hidden");
   dom.lobby.classList.remove("hidden");
-  if (menuParticles) menuParticles.visible = true;
   dom.killFeed.innerHTML = "";
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -2161,6 +1813,14 @@ function updateHud(delta) {
 
 function updateEffects(delta) {
   vfx.update(delta);
+  world?.update(delta);
+  for (const actor of agentsInWorld) {
+    if (!actor.character) continue;
+    const moved = Math.hypot(actor.mesh.position.x - actor.lastPos.x, actor.mesh.position.z - actor.lastPos.z) / Math.max(delta, .001);
+    actor.lastPos.copy(actor.mesh.position);
+    actor.character.update(delta, { speed: Math.min(moved, 9), aiming: Boolean(actor.aimingUntil > gameElapsed), alive: actor.alive, slowed: gameElapsed < actor.slowedUntil, dashing: gameElapsed < actor.dashUntil });
+    if (!actor.alive && !actor.isPlayer) actor.mesh.visible = !actor.character.isDeathFinished;
+  }
 }
 
 function animate() {
@@ -2171,7 +1831,6 @@ function animate() {
     const orbit = clock.elapsedTime * .075;
     camera.position.set(Math.sin(orbit) * 2.4, 2.2 + Math.sin(orbit * .65) * .16, 20 + Math.cos(orbit) * .7);
     camera.lookAt(0, 1.4, 0);
-    if (menuParticles) menuParticles.rotation.y += delta * .012;
   }
   if (matchActive && !paused) {
     gameElapsed += delta;
@@ -2232,6 +1891,41 @@ function addLobbyEnvironment() {
   camera.lookAt(0, 1.4, 0);
 }
 
+function setupAccessibility() {
+  loadSettings();
+  onSettingsChange((value) => {
+    audio.setVolumes({ master: value.master, sfx: value.sfx, music: value.music });
+    audio.setEnabled(!value.muted);
+    postfx.setReducedMotion(value.reduceMotion);
+    vfx.setReducedMotion(value.reduceMotion);
+    world?.setReducedMotion(value.reduceMotion);
+  });
+  const bind = (id, key, kind, scale = 1) => {
+    const input = document.getElementById(id);
+    const out = document.getElementById(`${id}-out`);
+    const show = () => { if (out) out.textContent = `${Math.round(a11y[key] * 100)}%`; };
+    if (kind === "check") input.checked = a11y[key];
+    else if (kind === "range") input.value = String(Math.round(a11y[key] * 100));
+    else input.value = a11y[key];
+    show();
+    input.addEventListener("input", () => {
+      const value = kind === "check" ? input.checked : kind === "range" ? Number(input.value) / 100 : input.value;
+      updateSetting(key, value);
+      show();
+    });
+  };
+  bind("set-master", "master", "range");
+  bind("set-muted", "muted", "check");
+  bind("set-reduce-motion", "reduceMotion", "check");
+  bind("set-high-contrast", "highContrast", "check");
+  bind("set-colorblind", "colorblind", "select");
+  bind("set-ui-scale", "uiScale", "range");
+  bind("set-crosshair-color", "crosshairColor", "select");
+  bind("set-crosshair-size", "crosshairSize", "range");
+  applySettings();
+}
+
+setupAccessibility();
 setupProfile();
 initializePreviewRenderers();
 applyGraphicsSettings();

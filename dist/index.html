@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="/assets/index-DYw6NMDZ.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-DxeHEWsK.css">
+  <script type="module" crossorigin src="/assets/index-Bdo7Z9A_.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DjqQsIXs.css">
 </head>
 <body>
   <canvas id="world" aria-label="Arena 3D do jogo Anime Strike"></canvas>
@@ -199,6 +199,14 @@
       <h2 id="settings-title">CONFIGURAÇÕES</h2>
       <label class="setting-row" for="graphics-quality"><span><strong>Qualidade gráfica</strong><small>Resolução e sombras da arena 3D</small></span><select id="graphics-quality"><option value="high">Alta</option><option value="medium" selected>Balanceada</option><option value="low">Desempenho</option></select></label>
       <label class="setting-row" for="mouse-sensitivity"><span><strong>Sensibilidade</strong><small>Velocidade da mira</small></span><span class="range-value"><input id="mouse-sensitivity" type="range" min="25" max="150" value="100"><output id="sensitivity-value">100%</output></span></label>
+      <label class="setting-row" for="set-master"><span><strong>Volume geral</strong><small>Efeitos, música e vozes</small></span><span class="range-value"><input id="set-master" type="range" min="0" max="100" value="80"><output id="set-master-out">80%</output></span></label>
+      <label class="setting-row" for="set-muted"><span><strong>Silenciar áudio</strong><small>Desliga todos os sons</small></span><input id="set-muted" type="checkbox"></label>
+      <label class="setting-row" for="set-reduce-motion"><span><strong>Reduzir movimento</strong><small>Menos tremor, partículas e piscadas</small></span><input id="set-reduce-motion" type="checkbox"></label>
+      <label class="setting-row" for="set-high-contrast"><span><strong>Alto contraste</strong><small>Textos e painéis mais nítidos</small></span><input id="set-high-contrast" type="checkbox"></label>
+      <label class="setting-row" for="set-colorblind"><span><strong>Modo daltonismo</strong><small>Cores de equipe alternativas</small></span><select id="set-colorblind"><option value="none">Padrão</option><option value="deuteranopia">Deuteranopia</option><option value="tritanopia">Tritanopia</option></select></label>
+      <label class="setting-row" for="set-ui-scale"><span><strong>Tamanho da interface</strong><small>Aumenta textos e painéis</small></span><span class="range-value"><input id="set-ui-scale" type="range" min="85" max="130" value="100"><output id="set-ui-scale-out">100%</output></span></label>
+      <label class="setting-row" for="set-crosshair-color"><span><strong>Cor da mira</strong><small>Tamanho abaixo</small></span><input id="set-crosshair-color" type="color" value="#f7f6e8"></label>
+      <label class="setting-row" for="set-crosshair-size"><span><strong>Tamanho da mira</strong><small>Ajuste de visibilidade</small></span><span class="range-value"><input id="set-crosshair-size" type="range" min="60" max="200" value="100"><output id="set-crosshair-size-out">100%</output></span></label>
       <button class="deploy-button" type="button" data-close-modal="settings-modal"><span>APLICAR E VOLTAR</span><span>↗</span></button>
     </section>
   </div>
