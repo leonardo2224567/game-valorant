@@ -839,6 +839,7 @@ function startMatch() {
   dom.hud.classList.remove("hidden");
   document.getElementById("ability-hud").classList.remove("hidden");
   if (window.matchMedia("(pointer: coarse)").matches) {
+    document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.("landscape")).catch(() => {});
     dom.touchControls.classList.remove("hidden");
   } else if (dom.world.requestPointerLock) {
     dom.world.requestPointerLock();
@@ -1731,6 +1732,9 @@ function bindInputs() {
       if (button.dataset.action === "fire") { fireHeld = true; shootPlayer(); }
       if (button.dataset.action === "interact") interactionHeld = true;
       if (button.dataset.action === "skill") useAbility();
+      if (button.dataset.action === "reload") reload();
+      if (button.dataset.action === "swap") cycleWeapon(1);
+      if (button.dataset.action === "buy") { window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" })); window.dispatchEvent(new KeyboardEvent("keyup", { key: "b" })); }
     });
     const release = () => {
       if (button.dataset.action === "fire") fireHeld = false;
