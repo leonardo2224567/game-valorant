@@ -221,6 +221,10 @@ function buildLobby() {
     document.querySelectorAll(".side-option").forEach((item) => item.classList.toggle("selected", item === button));
   }));
   dom.profileForm.addEventListener("submit", saveProfile);
+  dom.profileInput.addEventListener("input", () => {
+    const cleaned = cleanNickname(dom.profileInput.value);
+    if (cleaned !== dom.profileInput.value) dom.profileInput.value = cleaned;
+  });
   dom.profileOpen.addEventListener("click", () => {
     dom.profileInput.value = playerNickname;
     dom.profileGate.classList.add("is-open");
@@ -343,15 +347,21 @@ function setupProfile() {
   }
 }
 
+const cleanNickname = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").replace(/[^A-Za-z0-9_]/g, "").slice(0, 16);
+
 function saveProfile(event) {
   event.preventDefault();
-  const nickname = dom.profileInput.value.trim();
+  const nickname = cleanNickname(dom.profileInput.value);
+  dom.profileInput.value = nickname;
+  const hint = document.getElementById("profile-hint");
   if (!/^[A-Za-z0-9_]{3,16}$/.test(nickname)) {
-    dom.profileInput.setCustomValidity("Use de 3 a 16 letras, números ou _.");
-    dom.profileInput.reportValidity();
+    hint.textContent = "Use de 3 a 16 caracteres: letras, números ou _ (sem espaços ou acentos).";
+    hint.style.color = "var(--orange)";
+    dom.profileInput.focus();
     return;
   }
-  dom.profileInput.setCustomValidity("");
+  hint.textContent = "3–16 caracteres · letras, números e _";
+  hint.style.color = "";
   playerNickname = nickname;
   dom.profileName.textContent = nickname.toUpperCase();
   try { localStorage.setItem("anime-strike-profile", nickname); } catch { /* Perfil fica ativo apenas nesta sessão. */ }
