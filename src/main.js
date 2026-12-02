@@ -221,6 +221,7 @@ function buildLobby() {
     document.querySelectorAll(".side-option").forEach((item) => item.classList.toggle("selected", item === button));
   }));
   dom.profileForm.addEventListener("submit", saveProfile);
+  dom.profileForm.querySelector("button[type=submit]").addEventListener("click", (event) => { event.preventDefault(); saveProfile(event); });
   dom.profileInput.addEventListener("input", () => {
     const cleaned = cleanNickname(dom.profileInput.value);
     if (cleaned !== dom.profileInput.value) dom.profileInput.value = cleaned;
