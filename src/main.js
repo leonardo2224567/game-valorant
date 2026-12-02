@@ -53,7 +53,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, .08, 100);
+const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, .08, 190);
 camera.rotation.order = "YXZ";
 scene.add(camera);
 const audio = createAudio();
@@ -71,8 +71,8 @@ const visualEffects = [];
 const keys = new Set();
 const movementVector = new THREE.Vector2();
 const look = new THREE.Vector2();
-const sitePositions = { A: new THREE.Vector3(-12, 0, 0), B: new THREE.Vector3(12, 0, 0) };
-const arenaBounds = 26;
+const sitePositions = { A: new THREE.Vector3(-19, 0, 0), B: new THREE.Vector3(19, 0, 0) };
+const arenaBounds = 40;
 let selectedAgent = AGENTS[0];
 const toonGradient = new THREE.DataTexture(new Uint8Array([
   46, 51, 49, 255, 104, 111, 103, 255, 171, 176, 165, 255, 238, 235, 222, 255
@@ -471,8 +471,52 @@ function renderArsenalOptions() {
   document.getElementById("selected-weapon-name").textContent = selectedWeapon.name.toUpperCase();
 }
 
+const weaponThumbs = new Map();
+function weaponThumb(weapon) {
+  if (weaponThumbs.has(weapon.id)) return weaponThumbs.get(weapon.id);
+  let url = "";
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 360; canvas.height = 190;
+    const thumbRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    thumbRenderer.setSize(360, 190, false);
+    const thumbScene = new THREE.Scene();
+    thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x445055, 2.4));
+    const key = new THREE.DirectionalLight(0xfff1dd, 3.2);
+    key.position.set(2, 3, 4);
+    thumbScene.add(key);
+    const rim = new THREE.DirectionalLight(0x7fe8dc, 1.6);
+    rim.position.set(-3, 1, -3);
+    thumbScene.add(rim);
+    const model = renderWeaponModel(weapon);
+    model.rotation.set(.2, 1.15, 0);
+    thumbScene.add(model);
+    const box = new THREE.Box3().setFromObject(model);
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = box.getSize(new THREE.Vector3()).length() / 2;
+    model.position.sub(center);
+    const thumbCamera = new THREE.PerspectiveCamera(30, 360 / 190, .1, 20);
+    thumbCamera.position.set(0, .12, radius * 2.35);
+    thumbCamera.lookAt(0, 0, 0);
+    thumbRenderer.render(thumbScene, thumbCamera);
+    url = canvas.toDataURL("image/png");
+    thumbRenderer.dispose();
+    thumbRenderer.forceContextLoss();
+  } catch { /* Sem miniatura: cartão mostra só o texto. */ }
+  weaponThumbs.set(weapon.id, url);
+  return url;
+}
+
+function statBar(label, value) {
+  return `<span class="stat-row"><em>${label}</em><i><b style="width:${Math.round(Math.max(.06, Math.min(1, value)) * 100)}%"></b></i></span>`;
+}
+
 function renderBuyItems() {
   if (!dom.buyItems) return;
+  const maxOf = (key) => Math.max(...WEAPONS.map((weapon) => weapon[key]));
+  const maxDamage = maxOf("damage");
+  const maxMagazine = maxOf("magazine");
+  const maxRate = Math.max(...WEAPONS.filter((weapon) => weapon.interval > 0).map((weapon) => 1 / weapon.interval));
   const visibleWeapons = WEAPONS.filter((weapon) => buyCategory === "all" || weapon.slot === buyCategory);
   dom.buyItems.innerHTML = visibleWeapons.map((weapon) => {
     const owned = economyWallet.inventory.some((item) => item.id === weapon.id);
@@ -480,8 +524,10 @@ function renderBuyItems() {
     const slotOccupied = !owned && economyWallet.inventory.some((item) => item.slot === weapon.slot);
     const action = owned ? "sell" : "buy";
     const actionLabel = owned ? `VENDER +¢${Math.floor(weapon.cost * .5)}` : slotOccupied ? "SLOT OCUPADO" : weapon.cost === 0 ? "EQUIPAR" : "COMPRAR";
-    const stats = `${weapon.damage} DANO · ${weapon.magazine} NO PENTE · ${weapon.interval.toFixed(2)}S CADÊNCIA`;
-    return `<article class="buy-item${owned ? " owned" : ""}"><div class="buy-item-copy"><span>${weapon.category} · ${weapon.fireMode.toUpperCase()}</span><strong>${weapon.name}</strong><small>${stats}<br>RECUO ${Math.round(weapon.recoil * 100)}% · PEN. ${weapon.penetration}</small></div><div class="buy-item-action"><strong>${weapon.cost ? `¢${weapon.cost}` : "GRÁTIS"}</strong><button class="${owned ? "sell" : ""}" type="button" data-buy-action="${action}" data-weapon-id="${weapon.id}"${!owned && (!canAfford || slotOccupied) ? " disabled" : ""}>${actionLabel}</button></div></article>`;
+    const thumb = weaponThumb(weapon);
+    const disabled = !owned && (!canAfford || slotOccupied);
+    const note = disabled ? (slotOccupied ? "Venda a arma do slot para trocar" : `Faltam ¢${weapon.cost - economyWallet.credits}`) : "";
+    return `<article class="buy-item${owned ? " owned" : ""}${disabled ? " locked" : ""}">${owned ? '<span class="owned-badge">NO LOADOUT</span>' : ""}<div class="buy-thumb">${thumb ? `<img src="${thumb}" alt="" loading="lazy">` : ""}<span class="buy-tag">${weapon.category} · ${weapon.fireMode.toUpperCase()}</span></div><div class="buy-item-copy"><strong>${weapon.name}</strong><small>${weapon.description ?? ""}</small>${statBar("DANO", weapon.damage / maxDamage)}${statBar("CADÊNCIA", weapon.interval > 0 ? 1 / weapon.interval / maxRate : .1)}${statBar("PENTE", weapon.magazine / maxMagazine)}${statBar("PRECISÃO", 1 - Math.min(.9, weapon.recoil))}</div><div class="buy-item-action"><strong class="${weapon.cost ? "" : "free"}">${weapon.cost ? `¢${weapon.cost}` : "GRÁTIS"}</strong><button class="${owned ? "sell" : ""}" type="button" data-buy-action="${action}" data-weapon-id="${weapon.id}"${disabled ? " disabled" : ""}>${actionLabel}</button></div>${note ? `<small class="buy-note">${note}</small>` : ""}</article>`;
   }).join("");
   updateWalletHud();
 }
@@ -743,7 +789,7 @@ function buildWorld(map) {
   scene.add(world.group);
   scene.add(camera);
   scene.background = new THREE.Color(map.sky);
-  scene.fog = new THREE.Fog(map.fog, map.fogNear ?? 25, map.fogFar ?? 66);
+  scene.fog = new THREE.Fog(map.fog, (map.fogNear ?? 25) * 1.5, (map.fogFar ?? 66) * 1.6);
   vfx.attach?.(scene);
   worldReady = true;
 }
@@ -782,7 +828,7 @@ function spawnTeam(roster, side) {
   return ordered.map((entry, index) => {
     const slot = [2, 1, 3, 0, 4][index] ?? index;
     const z = entry.isPlayer ? 0 : (slot - 2) * 3.3 + random(-.5, .5);
-    const spawnX = side === "attack" ? -20 : 20;
+    const spawnX = side === "attack" ? -31 : 31;
     const character = createCharacter(entry.agent, { ally: side === activeSide });
     const mesh = character.group;
     character.play("spawn");
@@ -913,7 +959,7 @@ function startRound() {
   roundEndQueued = false;
   nextRoundTimer = 0;
   gameElapsed = 0;
-  camera.position.set(activeSide === "attack" ? -20 : 20, 1.68, 0);
+  camera.position.set(activeSide === "attack" ? -31 : 31, 1.68, 0);
   camera.rotation.set(0, activeSide === "attack" ? -Math.PI / 2 : Math.PI / 2, 0);
   look.set(camera.rotation.y, 0);
   if (playerWeapon) playerWeapon.visible = true;
@@ -1195,6 +1241,7 @@ function useAbility(actor = playerActor) {
   audio.sfx(`ability-${selectedAgent.kind}`);
   postfx.kick("ability", .8);
   vfx.abilityEffect(selectedAgent.kind, actor.mesh.position.clone(), forward.clone().setY(0).normalize(), selectedAgent.color, { radius: 2, range: 12 });
+  playSpecialCinematic(selectedAgent, actor.mesh.position.clone(), forward.clone().setY(0).normalize());
 
   if (selectedAgent.kind === "dash") {
     const start = actor.mesh.position.clone();
@@ -1320,7 +1367,7 @@ function updateBots(delta) {
     else if (attackerCarrier) desired = attackerCarrier.mesh.position;
     else desired = sitePositions[actor.guardSite];
 
-    const canEngage = enemy && distance < 20 && distance > 3 && (distance < 9 || clearShot(position.clone().add(new THREE.Vector3(0, 1.5, 0)), enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0))));
+    const canEngage = enemy && distance < 28 && distance > 3 && (distance < 9 || clearShot(position.clone().add(new THREE.Vector3(0, 1.5, 0)), enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0))));
     if (!canEngage) {
       const goalDistance = Math.hypot(desired.x - position.x, desired.z - position.z);
       const stopDistance = actor.isSpikeCarrier && phase !== "planted" ? 1.2 : actor.side === "defend" && phase === "planted" ? 1.4 : 5.1;
@@ -1826,7 +1873,79 @@ function updateHud(delta) {
   }
 }
 
+const damp = (value, target, rate, delta) => target + (value - target) * Math.exp(-rate * delta);
+if (location.search.includes("debug")) window.__strike = { skipBuy: () => { roundSeconds = .1; }, ability: () => { abilityCooldown = 0; useAbility(); }, top: () => { camera.position.set(0, 95, .1); camera.rotation.set(-Math.PI / 2, 0, 0); scene.fog = null; } };
+const cinematic = { fov: 0, shake: 0, timers: [], flash: 0 };
+const SPECIAL_STYLE = {
+  dash: { fov: 26, shake: .25, kanji: "疾風", flash: .28 },
+  slow: { fov: -8, shake: .35, kanji: "領域", flash: .4 },
+  heal: { fov: -6, shake: .08, kanji: "再生", flash: .3 },
+  slash: { fov: 14, shake: .6, kanji: "斬撃", flash: .5 },
+  spin: { fov: 18, shake: .7, kanji: "旋風", flash: .45 },
+  beam: { fov: -14, shake: .85, kanji: "極光", flash: .6 }
+};
+
+/** Sequência cinematográfica do golpe especial: carga → liberação → ondas de choque, com FOV, tremor, flash e banner. */
+function playSpecialCinematic(agent, origin, forward) {
+  const style = SPECIAL_STYLE[agent.kind] ?? SPECIAL_STYLE.dash;
+  const reduced = a11y.reduceMotion;
+  const color = agent.color;
+  cinematic.fov = reduced ? 0 : style.fov;
+  cinematic.shake = reduced ? 0 : style.shake;
+  cinematic.flash = style.flash * (reduced ? .4 : 1);
+  const banner = document.getElementById("special-banner");
+  if (banner) {
+    banner.style.setProperty("--special", `#${new THREE.Color(color).getHexString()}`);
+    banner.querySelector(".special-kanji").textContent = style.kanji;
+    banner.querySelector(".special-name").textContent = agent.ability.toUpperCase();
+    banner.classList.remove("play");
+    void banner.offsetWidth;
+    banner.classList.add("play");
+  }
+  const feet = origin.clone().setY(.05);
+  const at = (seconds, fn) => cinematic.timers.push({ time: seconds, fn });
+  // Carga: anéis convergindo e faíscas.
+  vfx.ring(feet.clone(), color, 3.2, .35);
+  vfx.burst(origin.clone().setY(1.1), color, 26, 2.4);
+  at(.12, () => { vfx.ring(feet.clone(), color, 2.2, .3); audio.sfx("ability-slash"); });
+  // Liberação: efeito principal já foi disparado; adiciona onda de choque e pilar.
+  at(.22, () => {
+    for (let i = 0; i < 3; i++) vfx.ring(feet.clone().addScaledVector(forward, i * 1.6), color, 2.5 + i * 1.3, .5 + i * .1);
+    vfx.burst(origin.clone().setY(1.2).addScaledVector(forward, 1.5), color, 40, 5);
+    cinematic.shake = Math.max(cinematic.shake, style.shake * 1.3);
+    postfx.kick("ability", 1);
+  });
+  // Rescaldo: ondas e fagulhas subindo.
+  at(.5, () => {
+    vfx.ring(feet.clone(), color, 6 + style.shake * 4, .8);
+    vfx.burst(feet.clone().setY(.4), color, 30, 3.2);
+  });
+  at(.85, () => vfx.burst(origin.clone().setY(2), color, 16, 1.6));
+}
+
+function updateCinematic(delta) {
+  for (const timer of cinematic.timers) timer.time -= delta;
+  const due = cinematic.timers.filter((timer) => timer.time <= 0);
+  if (due.length) {
+    cinematic.timers = cinematic.timers.filter((timer) => timer.time > 0);
+    due.forEach((timer) => timer.fn());
+  }
+  cinematic.fov = damp(cinematic.fov, 0, 5, delta);
+  cinematic.shake = damp(cinematic.shake, 0, 6, delta);
+  const fov = 74 + cinematic.fov;
+  if (Math.abs(camera.fov - fov) > .05) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  const flashEl = document.getElementById("special-flash");
+  if (flashEl) {
+    cinematic.flash = damp(cinematic.flash, 0, 7, delta);
+    flashEl.style.opacity = cinematic.flash > .01 ? cinematic.flash.toFixed(3) : "0";
+  }
+}
+
 function updateEffects(delta) {
+  updateCinematic(delta);
   vfx.update(delta);
   world?.update(delta);
   for (const actor of agentsInWorld) {
@@ -1897,7 +2016,11 @@ function animate() {
   }
   updateEffects(delta);
   audio.setListener(camera);
+  const shake = cinematic.shake;
+  const shakeBase = camera.position.clone();
+  if (shake > .01 && matchActive) camera.position.add(new THREE.Vector3((Math.random() - .5) * .09 * shake, (Math.random() - .5) * .09 * shake, 0));
   postfx.render(delta);
+  if (shake > .01 && matchActive) camera.position.copy(shakeBase);
 }
 
 function addLobbyEnvironment() {

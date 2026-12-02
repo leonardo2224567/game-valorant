@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { createMaterial, createBasicMaterial } from "../render/materials.js";
 import { createRng, clamp } from "../core/utils.js";
 
-export const ARENA_BOUNDS = 26;
-export const SPAWN_X = 20;
-export const SITE_POSITIONS = { A: new THREE.Vector3(-12, 0, 0), B: new THREE.Vector3(12, 0, 0) };
+export const ARENA_BOUNDS = 40;
+export const SPAWN_X = 31;
+export const SITE_POSITIONS = { A: new THREE.Vector3(-19, 0, 0), B: new THREE.Vector3(19, 0, 0) };
 
-const GRID = 56; // 1 m por célula; origem em (-28, -28)
+const GRID = 84; // 1 m por célula; origem em (-42, -42)
 const AGENT_RADIUS = 0.55;
 
 /* ---------- Pequenos construtores de peças ---------- */
@@ -186,8 +186,8 @@ function addDecor(style, map, group, rng) {
   if (style === "leaf") {
     for (let index = 0; index < 14; index++) {
       const angle = (index / 14) * Math.PI * 2;
-      const x = Math.cos(angle) * 34 + (rng() - 0.5) * 3;
-      const z = Math.sin(angle) * 34 + (rng() - 0.5) * 3;
+      const x = Math.cos(angle) * 50 + (rng() - 0.5) * 4;
+      const z = Math.sin(angle) * 50 + (rng() - 0.5) * 4;
       const tree = new THREE.Group();
       tree.add(cylMesh(0.3, 0.45, 5, 0x4d3b2c, 0, 2.5, 0));
       for (let layer = 0; layer < 3; layer++) tree.add(coneMesh(2.2 - layer * 0.4, 3, layer % 2 ? 0x395442 : 0x46614a, 0, 5 + layer * 1.3, 0, 7));
@@ -200,7 +200,7 @@ function addDecor(style, map, group, rng) {
       group.add(glowMesh(new THREE.BoxGeometry(0.6, 0.55, 0.6), 0xe5a55b, x, 4.6, x < 0 ? -7 : 7));
     }
   } else if (style === "walls") {
-    for (const [x, z, w, d] of [[0, -28, 56, 1], [0, 28, 56, 1], [-28, 0, 1, 56], [28, 0, 1, 56]]) {
+    for (const [x, z, w, d] of [[0, -42, 84, 1], [0, 42, 84, 1], [-42, 0, 1, 84], [42, 0, 1, 84]]) {
       const count = Math.floor(Math.max(w, d) / 3);
       for (let index = 0; index < count; index++) {
         const along = -Math.max(w, d) / 2 + (index + 0.5) * (Math.max(w, d) / count);
@@ -254,8 +254,8 @@ export function createWorld(map, { seed = 1, quality = "medium", reducedMotion =
   const colliders = [];
   const blocked = new Int16Array(GRID * GRID);
   const reserved = [
-    { x0: -25, x1: -15.5, z0: -9.5, z1: 9.5 },
-    { x0: 15.5, x1: 25, z0: -9.5, z1: 9.5 }
+    { x0: -41, x1: -22, z0: -12, z1: 12 },
+    { x0: 22, x1: 41, z0: -12, z1: 12 }
   ];
 
   const cellRange = (collider, pad) => {
@@ -269,7 +269,7 @@ export function createWorld(map, { seed = 1, quality = "medium", reducedMotion =
     const [x0, x1, z0, z1] = cellRange(collider, AGENT_RADIUS);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) blocked[z * GRID + x] += delta;
   };
-  const anchors = [[-SPAWN_X, 0], [SPAWN_X, 0], [SITE_POSITIONS.A.x, 0], [SITE_POSITIONS.B.x, 0], [0, 10], [0, -10]];
+  const anchors = [[-SPAWN_X, 0], [SPAWN_X, 0], [SITE_POSITIONS.A.x, 0], [SITE_POSITIONS.B.x, 0], [0, 16], [0, -16]];
   const fullyConnected = () => {
     const visited = new Uint8Array(GRID * GRID);
     const start = (anchors[0][1] + GRID / 2) * GRID + Math.floor(anchors[0][0] + GRID / 2);
@@ -365,12 +365,12 @@ export function createWorld(map, { seed = 1, quality = "medium", reducedMotion =
   };
 
   // Chão e faixas.
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(62, 62), createMaterial(map.ground));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), createMaterial(map.ground));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.12;
   floor.receiveShadow = true;
   group.add(floor);
-  const lane = new THREE.Mesh(new THREE.PlaneGeometry(23, 8), createMaterial(map.path));
+  const lane = new THREE.Mesh(new THREE.PlaneGeometry(38, 10), createMaterial(map.path));
   lane.rotation.x = -Math.PI / 2;
   lane.position.y = -0.105;
   lane.receiveShadow = true;
@@ -379,15 +379,15 @@ export function createWorld(map, { seed = 1, quality = "medium", reducedMotion =
   // Muralha de perímetro (colisão tratada pelo clamp em ARENA_BOUNDS).
   const perimeterColor = new THREE.Color(map.wall).multiplyScalar(0.76);
   const wallHeight = style === "walls" ? 6.2 : 4.4;
-  for (const [x, z, w, d] of [[0, -28, 56, 1], [0, 28, 56, 1], [-28, 0, 1, 56], [28, 0, 1, 56]]) group.add(boxMesh(w, wallHeight, d, perimeterColor, x, wallHeight / 2, z));
+  for (const [x, z, w, d] of [[0, -42, 84, 1], [0, 42, 84, 1], [-42, 0, 1, 84], [42, 0, 1, 84]]) group.add(boxMesh(w, wallHeight, d, perimeterColor, x, wallHeight / 2, z));
 
   // Layout variável: tamanho e posição dependem do seed.
-  const bigCount = 7 + Math.floor(rng() * 5);
-  scatter(Math.ceil(bigCount / 2), "big", { x0: -24, x1: 24, z0: 8, z1: 24 }, [3.4, 5.4], [3.4, style === "city" ? 12 : 7]);
-  scatter(Math.floor(bigCount / 2), "big", { x0: -24, x1: 24, z0: -24, z1: -8 }, [3.4, 5.4], [3.4, style === "city" ? 12 : 7]);
-  scatter(4 + Math.floor(rng() * 3), "mid", { x0: -9, x1: 9, z0: -14, z1: 14 }, [1.6, 5.8], [1.8, 3.6]);
+  const bigCount = 14 + Math.floor(rng() * 7);
+  scatter(Math.ceil(bigCount / 2), "big", { x0: -37, x1: 37, z0: 10, z1: 37 }, [3.4, 5.4], [3.4, style === "city" ? 12 : 7]);
+  scatter(Math.floor(bigCount / 2), "big", { x0: -37, x1: 37, z0: -37, z1: -10 }, [3.4, 5.4], [3.4, style === "city" ? 12 : 7]);
+  scatter(8 + Math.floor(rng() * 4), "mid", { x0: -14, x1: 14, z0: -22, z1: 22 }, [1.6, 5.8], [1.8, 3.6]);
   for (const site of Object.values(SITE_POSITIONS)) {
-    scatter(3 + Math.floor(rng() * 3), "small", { x0: site.x - 8, x1: site.x + 8, z0: -8, z1: 8 }, [1.5, 2.4], [1.2, 1.8]);
+    scatter(5 + Math.floor(rng() * 4), "small", { x0: site.x - 11, x1: site.x + 11, z0: -11, z1: 11 }, [1.5, 2.4], [1.2, 1.8]);
   }
   addDecor(style, map, group, rng);
 
@@ -426,10 +426,10 @@ export function createWorld(map, { seed = 1, quality = "medium", reducedMotion =
   const sun = new THREE.DirectionalLight(map.sun.color, map.sun.intensity);
   sun.position.set(...map.sun.position);
   sun.castShadow = true;
-  sun.shadow.camera.left = -34;
-  sun.shadow.camera.right = 34;
-  sun.shadow.camera.top = 34;
-  sun.shadow.camera.bottom = -34;
+  sun.shadow.camera.left = -52;
+  sun.shadow.camera.right = 52;
+  sun.shadow.camera.top = 52;
+  sun.shadow.camera.bottom = -52;
   sun.shadow.bias = -0.0004;
   group.add(sun);
   const pointLights = map.lights.map((spec) => {

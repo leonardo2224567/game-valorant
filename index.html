@@ -167,13 +167,15 @@
     </footer>
   </section>
 
+  <div class="special-flash" id="special-flash" aria-hidden="true"></div>
+  <div class="special-banner" id="special-banner" aria-hidden="true"><span class="special-kanji">斬撃</span><span class="special-name">GOLPE ESPECIAL</span><i></i></div>
   <div class="ability-hud hidden" id="ability-hud"><span class="ability-key">Q</span><span><small>HABILIDADE ÚNICA</small><strong id="ability-name">RASENGAN</strong></span><span class="ability-cooldown" id="ability-cooldown">PRONTA</span></div>
 
   <div class="modal-layer hidden" id="buy-modal" role="dialog" aria-modal="true" aria-labelledby="buy-title">
     <section class="buy-card">
       <header class="modal-heading"><span class="kicker"><span class="kicker-line"></span> FASE DE COMPRA · <span id="buy-clock">30</span>S</span><button class="icon-button" id="buy-close" type="button" aria-label="Fechar loja">×</button></header>
-      <div class="buy-title-row"><h2 id="buy-title">EQUIPAMENTO <span>DE CAMPO</span></h2><strong class="buy-balance">¢ <span id="buy-credits">800</span></strong></div>
-      <div class="buy-toolbar"><div class="buy-categories" role="group" aria-label="Categorias de armas"><button type="button" class="selected" data-buy-category="all">TODAS</button><button type="button" data-buy-category="primary">PRINCIPAIS</button><button type="button" data-buy-category="secondary">PISTOLAS</button></div><button class="text-button" id="buy-rebuy" type="button">↻ RECOMPRAR LOADOUT</button></div>
+      <div class="buy-title-row"><h2 id="buy-title">LOJA <span>DE ARMAS</span></h2><strong class="buy-balance">¢ <span id="buy-credits">800</span></strong></div>
+      <div class="buy-toolbar"><div class="buy-categories" role="group" aria-label="Categorias de armas"><button type="button" class="selected" data-buy-category="all">TODAS</button><button type="button" data-buy-category="primary">PRINCIPAIS</button><button type="button" data-buy-category="secondary">PISTOLAS</button><button type="button" data-buy-category="melee">CORPO A CORPO</button></div><button class="text-button" id="buy-rebuy" type="button">↻ RECOMPRAR LOADOUT</button></div>
       <div class="buy-items" id="buy-items"></div>
       <footer class="buy-footer"><span>COMPRAS DISPONÍVEIS DURANTE A PREPARAÇÃO</span><button class="deploy-button" id="buy-done" type="button"><span>PRONTO PARA O ROUND</span><span>↗</span></button></footer>
     </section>
