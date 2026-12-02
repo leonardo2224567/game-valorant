@@ -8,6 +8,7 @@ import { createVFX } from "./render/vfx.js";
 import { MAPS } from "./data/maps.js";
 import { createWorld } from "./world/world.js";
 import { applySettings, loadSettings, onSettingsChange, settings as a11y, updateSetting } from "./core/settings.js";
+import { ARMS_RACE_ORDER, DIFFICULTIES, MATCH_MODES as GAME_MODES, isModeUnlocked, rankDelta, rankName, resolveRules } from "./game/modes.js";
 import { createCharacter } from "./render/characters.js";
 import "./style.css";
 
@@ -28,7 +29,7 @@ const AGENTS = [
   { id: "zoro", name: "Roronoa Zoro", anime: "ONE PIECE", role: "Duelista", ability: "Oni Giri", detail: "Um avanço de três lâminas atinge o alvo mais próximo.", mark: "刀", color: 0x66a37e, kind: "slash" },
   { id: "goku", name: "Goku", anime: "DRAGON BALL", role: "Duelista", ability: "Kamehameha", detail: "Uma rajada de energia alcança oponentes distantes.", mark: "亀", color: 0x548cdd, kind: "beam" }
 ];
-const MATCH_MODES = modeCatalog.items;
+const MATCH_MODES = GAME_MODES;
 
 
 const WEAPONS = weaponCatalog.items.filter((weapon) => weapon.slot !== "melee");
@@ -154,6 +155,22 @@ const clamp = THREE.MathUtils.clamp;
 const random = (min, max) => min + Math.random() * (max - min);
 const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sideLabel = (side) => side === "attack" ? "TR" : "CT";
+const oppositeSide = (side) => side === "attack" ? "defend" : "attack";
+
+let matchRules = resolveRules(GAME_MODES.find((mode) => mode.id === "quick"));
+let teamWins = { ally: 0, enemy: 0 };
+let teamKills = { ally: 0, enemy: 0 };
+let trainingKills = 0;
+let armsLevel = 0;
+let matchSeconds = 0;
+let customOptions = { difficulty: "normal", winTo: 6 };
+const isArena = () => matchRules.type !== "tactical";
+const baseHealth = () => matchRules.modifier?.health ?? 100;
+const difficulty = () => matchRules.difficultyProfile ?? DIFFICULTIES.normal;
+const speedFactor = () => (matchRules.modifier?.speed ?? 1);
+const syncSideWins = () => { roundWins = { [activeSide]: teamWins.ally, [oppositeSide(activeSide)]: teamWins.enemy }; };
+const matchOver = () => !isArena() && (teamWins.ally >= matchRules.winTo || teamWins.enemy >= matchRules.winTo);
+const weaponById = (id) => WEAPONS.find((weapon) => weapon.id === id);
 
 function buildLobby() {
   dom.agentGrid.innerHTML = AGENTS.map((agent, index) => `<button class="agent-card${index === 0 ? " selected" : ""}" type="button" role="option" aria-selected="${index === 0}" data-id="${agent.id}" data-mark="${agent.mark}" style="--agent-hue:${new THREE.Color(agent.color).getHSL({}).h * 360}"><span class="agent-name">${agent.name}</span></button>`).join("");
@@ -193,13 +210,15 @@ function buildLobby() {
     const card = event.target.closest("[data-mode-id]");
     if (!card) return;
     const mode = MATCH_MODES.find((item) => item.id === card.dataset.modeId);
-    if (!mode?.available) {
-      showToast(mode?.lockReason ?? "ESTE MODO ESTÁ EM PREPARAÇÃO");
+    if (!mode || !isModeUnlocked(mode, profileStats)) {
+      showToast(mode?.lockReason ?? "MODO INDISPONÍVEL");
       return;
     }
     selectedMode = mode;
     queueForMode(mode);
   });
+  document.getElementById("custom-difficulty").addEventListener("change", (event) => { customOptions.difficulty = event.target.value; });
+  document.getElementById("custom-rounds").addEventListener("change", (event) => { customOptions.winTo = Number(event.target.value); });
   dom.queueCancel.addEventListener("click", cancelModeQueue);
   dom.partyInvite.addEventListener("click", () => showToast("BOT TÁTICO ADICIONADO AO GRUPO LOCAL"));
   dom.backToModes.addEventListener("click", () => showMenuScreen("play"));
@@ -389,8 +408,9 @@ function showMenuScreen(screen) {
 function renderModeCards() {
   dom.modeGrid.innerHTML = MATCH_MODES.map((mode, index) => {
     const record = profileStats.modeRecords?.[mode.id] ?? { wins: 0, matches: 0 };
-    const callToAction = mode.available ? "JOGAR" : mode.locked ? "TREINO NECESSÁRIO" : "EM DESENVOLVIMENTO";
-    return `<button class="mode-card${mode.locked ? " locked" : ""}" type="button" data-mode-id="${mode.id}" style="--mode-index:${index}"><span class="mode-tag">${mode.tag}</span><span class="mode-card-copy"><strong>${mode.name}</strong><small>${mode.description}</small></span><span class="mode-meta"><span>${mode.players}</span><span>${mode.duration}</span><span>RECORDE ${record.wins} V · ${record.matches} J</span></span><span class="mode-cta"><span>${callToAction}</span><span aria-hidden="true">↗</span></span></button>`;
+    const locked = !isModeUnlocked(mode, profileStats);
+    const callToAction = locked ? "TREINO NECESSÁRIO" : "JOGAR";
+    return `<button class="mode-card${locked ? " locked" : ""}" type="button" data-mode-id="${mode.id}" style="--mode-index:${index}"><span class="mode-tag">${mode.tag}</span><span class="mode-card-copy"><strong>${mode.name}</strong><small>${mode.description}</small></span><span class="mode-meta"><span>${mode.players}</span><span>${mode.duration}</span><span>RECORDE ${record.wins} V · ${record.matches} J</span></span><span class="mode-cta"><span>${callToAction}</span><span aria-hidden="true">↗</span></span></button>`;
   }).join("");
 }
 
@@ -517,7 +537,7 @@ function renderBuyItems() {
   const maxDamage = maxOf("damage");
   const maxMagazine = maxOf("magazine");
   const maxRate = Math.max(...WEAPONS.filter((weapon) => weapon.interval > 0).map((weapon) => 1 / weapon.interval));
-  const visibleWeapons = WEAPONS.filter((weapon) => buyCategory === "all" || weapon.slot === buyCategory);
+  const visibleWeapons = WEAPONS.filter((weapon) => (buyCategory === "all" || weapon.slot === buyCategory) && (!matchRules.modifier?.shop || weapon.slot === matchRules.modifier.shop || weapon.slot === "melee"));
   dom.buyItems.innerHTML = visibleWeapons.map((weapon) => {
     const owned = economyWallet.inventory.some((item) => item.id === weapon.id);
     const canAfford = economyWallet.credits >= weapon.cost;
@@ -538,7 +558,7 @@ function updateWalletHud() {
 }
 
 function setBuyMenu(open) {
-  buyMenuOpen = Boolean(open && matchActive && phase === "buy");
+  buyMenuOpen = Boolean(open && matchActive && (phase === "buy" || matchRules.type === "training"));
   dom.buyModal.classList.toggle("hidden", !buyMenuOpen);
   if (buyMenuOpen) {
     renderBuyItems();
@@ -818,7 +838,7 @@ function resetAgentsForRound() {
   const defendTeam = spawnTeam(defendRoster, "defend");
   agentsInWorld.push(...attackTeam, ...defendTeam);
   playerActor = agentsInWorld.find((actor) => actor.isPlayer) ?? null;
-  spikeCarrier = attackTeam.find((actor) => actor.isPlayer) ?? attackTeam[0];
+  spikeCarrier = attackTeam.find((actor) => actor.isPlayer) ?? attackTeam[0] ?? null;
   updateTeamsHud();
   updateObjectiveHud();
 }
@@ -840,7 +860,9 @@ function spawnTeam(roster, side) {
       side,
       isPlayer: Boolean(entry.isPlayer),
       mesh,
-      hp: 100,
+      hp: baseHealth(),
+      maxHp: baseHealth(),
+      passive: Boolean(entry.passive),
       armor: entry.isPlayer ? playerArmor : random(12, 35),
       alive: true,
       nextShot: random(.2, 1.4),
@@ -879,10 +901,16 @@ function startMatch() {
     return;
   }
   if (!worldReady) buildWorld(selectedMap);
+  matchRules = resolveRules(selectedMode, customOptions);
+  teamWins = { ally: 0, enemy: 0 };
+  teamKills = { ally: 0, enemy: 0 };
+  trainingKills = 0;
+  armsLevel = 0;
+  matchSeconds = matchRules.timeLimit ?? 0;
   roundWins = { attack: 0, defend: 0 };
   roundNumber = 1;
   kills = 0;
-  economyWallet = createWallet();
+  economyWallet = createWallet(matchRules.type === "training" ? 9000 : matchRules.modifier?.credits);
   lossStreak = 0;
   roundWasPlanted = false;
   const sidearm = WEAPONS.find((weapon) => weapon.id === "sidearm-pistol") ?? WEAPONS[0];
@@ -912,18 +940,19 @@ function buildRoster() {
     [remaining[index], remaining[next]] = [remaining[next], remaining[index]];
   }
   const chosen = [{ agent: selected, isPlayer: true, team: "ally" }];
-  for (const agent of remaining.slice(0, 4)) chosen.push({ agent, isPlayer: false, team: "ally" });
-  for (const agent of remaining.slice(4, 9)) chosen.push({ agent, isPlayer: false, team: "enemy" });
+  if (matchRules.type !== "training") for (const agent of remaining.slice(0, 4)) chosen.push({ agent, isPlayer: false, team: "ally" });
+  for (const agent of remaining.slice(4, 9)) chosen.push({ agent, isPlayer: false, team: "enemy", passive: matchRules.type === "training" });
   matchRoster = chosen;
 }
 
 function startRound() {
-  if (roundNumber > 12 || roundWins.attack >= 6 || roundWins.defend >= 6) {
+  if (!isArena() && (roundNumber > matchRules.maxRounds || matchOver())) {
     endMatch();
     return;
   }
-  activeSide = roundNumber <= 6 ? preferredSide : (preferredSide === "attack" ? "defend" : "attack");
-  if (roundNumber === 7) {
+  activeSide = isArena() || roundNumber <= matchRules.swapAfter ? preferredSide : oppositeSide(preferredSide);
+  syncSideWins();
+  if (!isArena() && roundNumber === matchRules.swapAfter + 1) {
     economyWallet = resetEconomy();
     const sidearm = WEAPONS.find((weapon) => weapon.id === "sidearm-pistol");
     if (sidearm) economyWallet = buyItem(economyWallet, sidearm).wallet;
@@ -934,12 +963,15 @@ function startRound() {
   }
   buildRoster();
   resetAgentsForRound();
+  world.group.traverse((object) => { if (object.userData.siteMarker) object.visible = !isArena(); });
+  if (isArena()) setupArena();
   if (!economyWallet.inventory.some((item) => item.id === "sidearm-pistol")) {
     const sidearm = WEAPONS.find((weapon) => weapon.id === "sidearm-pistol");
     if (sidearm) economyWallet = buyItem(economyWallet, sidearm).wallet;
   }
-  playerHealth = 100;
+  playerHealth = baseHealth();
   playerArmor = 50;
+  if (playerActor) playerActor.hp = playerHealth;
   ammo = selectedWeapon.magazine;
   reserveAmmo = selectedWeapon.reserve;
   ammo = selectedWeapon.magazine;
@@ -948,13 +980,13 @@ function startRound() {
   reloadTimer = 0;
   interactionProgress = 0;
   interactionHeld = false;
-  roundSeconds = roundNumber === 1 || roundNumber === 7 ? 30 : 20;
+  roundSeconds = roundNumber === 1 || roundNumber === matchRules.swapAfter + 1 ? 30 : 20;
   spikeSeconds = 40;
   roundWasPlanted = false;
-  spikeCarrier.isSpikeCarrier = true;
+  if (spikeCarrier) spikeCarrier.isSpikeCarrier = true;
   fireCooldown = .8;
   abilityCooldown = 2;
-  phase = "buy";
+  phase = isArena() ? "live" : "buy";
   roundEnded = false;
   roundEndQueued = false;
   nextRoundTimer = 0;
@@ -964,14 +996,15 @@ function startRound() {
   look.set(camera.rotation.y, 0);
   if (playerWeapon) playerWeapon.visible = true;
   dom.roundClock.textContent = String(roundSeconds).padStart(2, "0");
-  dom.roundPhase.textContent = "FASE DE COMPRA";
+  dom.roundPhase.textContent = isArena() ? selectedMode.name.toUpperCase() : "FASE DE COMPRA";
   dom.buyClock.textContent = String(roundSeconds).padStart(2, "0");
   dom.buyModal.classList.add("hidden");
   buyMenuOpen = false;
   dom.hud.classList.remove("hidden");
   document.getElementById("ability-hud").classList.remove("hidden");
   dom.roundModal.classList.add("hidden");
-  setMessage(`ROUND ${roundNumber}`, 1.7);
+  setMessage(isArena() ? selectedMode.name.toUpperCase() : `ROUND ${roundNumber}`, 1.7);
+  if (matchRules.modifier && roundNumber === 1) showToast(`MODIFICADOR · ${matchRules.modifier.name}`);
   updateHealthHud();
   renderBuyItems();
   updateTeamsHud();
@@ -981,15 +1014,116 @@ function startRound() {
   else dom.world.requestPointerLock?.();
 }
 
+function setupArena() {
+  spikeCarrier = null;
+  for (const actor of agentsInWorld) actor.isSpikeCarrier = false;
+  if (matchRules.type === "armsrace") equipWeapon(weaponById(ARMS_RACE_ORDER[armsLevel]) ?? WEAPONS[0]);
+  else if (matchRules.type === "deathmatch") equipWeapon(weaponById("pulse-rifle") ?? WEAPONS[0]);
+  else {
+    const rifle = weaponById("pulse-rifle") ?? WEAPONS[0];
+    equipWeapon(rifle);
+    let index = 0;
+    for (const actor of agentsInWorld.filter((item) => item.passive)) {
+      actor.mesh.position.set(-20 + index * 3.4 + random(-.6, .6), 0, (index - 2) * 4.6 + random(-1, 1));
+      resolveMove(actor.mesh.position);
+      actor.home = actor.mesh.position.clone();
+      index++;
+    }
+  }
+  ammo = selectedWeapon.magazine;
+  reserveAmmo = selectedWeapon.reserve;
+}
+
+function respawnActor(actor) {
+  const spawnX = actor.side === "attack" ? -31 : 31;
+  actor.alive = true;
+  actor.hp = baseHealth();
+  actor.armor = actor.isPlayer ? 50 : random(12, 35);
+  actor.respawn = 0;
+  if (actor.home) actor.mesh.position.copy(actor.home);
+  else actor.mesh.position.set(spawnX + random(-.6, .6), 0, random(-10, 10));
+  resolveMove(actor.mesh.position);
+  actor.mesh.visible = !actor.isPlayer;
+  actor.character.play("spawn");
+  if (actor.isPlayer) {
+    playerHealth = actor.hp;
+    playerArmor = actor.armor;
+    camera.position.set(actor.mesh.position.x, 1.68, actor.mesh.position.z);
+    camera.rotation.set(0, actor.side === "attack" ? -Math.PI / 2 : Math.PI / 2, 0);
+    look.set(camera.rotation.y, 0);
+    if (playerWeapon) playerWeapon.visible = true;
+    ammo = selectedWeapon.magazine;
+    reserveAmmo = selectedWeapon.reserve;
+    updateHealthHud();
+    setMessage("VOCÊ VOLTOU", 1);
+  }
+  vfx.ring(actor.mesh.position.clone().setY(.05), actor.agent.color, 1.6, .5);
+  updateTeamsHud();
+}
+
+function registerArenaKill(source, target) {
+  if (!source) return;
+  const playerSide = playerActor?.side;
+  const team = source.side === playerSide ? "ally" : "enemy";
+  if (matchRules.type === "training") {
+    if (source.isPlayer) trainingKills++;
+    return;
+  }
+  teamKills[team]++;
+  if (matchRules.type === "armsrace" && source.isPlayer && target !== source) {
+    armsLevel++;
+    const next = weaponById(ARMS_RACE_ORDER[armsLevel]);
+    if (next) {
+      equipWeapon(next);
+      showToast(`NOVA ARMA · ${next.name.toUpperCase()}`);
+    }
+  }
+}
+
+function updateArena(delta) {
+  if (matchRules.timeLimit) matchSeconds = Math.max(0, matchSeconds - delta);
+  for (const actor of agentsInWorld) {
+    if (actor.alive) continue;
+    actor.respawn += delta;
+    if (actor.respawn >= (matchRules.respawn ?? 3)) respawnActor(actor);
+  }
+  const type = matchRules.type;
+  if (type === "training") {
+    if (trainingKills >= matchRules.targets) finishArena(true, `${trainingKills} alvos abatidos`);
+  } else if (type === "deathmatch") {
+    if (teamKills.ally >= matchRules.killLimit) finishArena(true, `${teamKills.ally} × ${teamKills.enemy}`);
+    else if (teamKills.enemy >= matchRules.killLimit) finishArena(false, `${teamKills.ally} × ${teamKills.enemy}`);
+    else if (matchSeconds <= 0) finishArena(teamKills.ally > teamKills.enemy, `Tempo esgotado · ${teamKills.ally} × ${teamKills.enemy}`);
+  } else if (type === "armsrace") {
+    if (armsLevel >= ARMS_RACE_ORDER.length) finishArena(true, "Você completou todo o arsenal");
+    else if (teamKills.enemy >= matchRules.enemyKillLimit) finishArena(false, "A equipe rival dominou a partida");
+    else if (matchSeconds <= 0) finishArena(false, `Tempo esgotado · arma ${armsLevel + 1}/${ARMS_RACE_ORDER.length}`);
+  }
+}
+
+function finishArena(won, summary) {
+  if (!matchActive) return;
+  audio.sfx(won ? "round-win" : "round-lose");
+  endMatch({ won, summary });
+}
+
 function updateHealthHud() {
   dom.healthValue.textContent = Math.max(0, Math.ceil(playerHealth));
-  dom.healthFill.style.width = `${clamp(playerHealth, 0, 100)}%`;
+  dom.healthFill.style.width = `${clamp(playerHealth / baseHealth() * 100, 0, 100)}%`;
   dom.armorValue.textContent = Math.max(0, Math.ceil(playerArmor));
   dom.ammoValue.textContent = isReloading ? "…" : String(ammo).padStart(2, "0");
   dom.ammoReserve.textContent = reserveAmmo;
 }
 
 function updateObjectiveHud() {
+  if (isArena()) {
+    dom.bottomObjective.classList.remove("planted");
+    dom.objectiveMarker.textContent = "";
+    dom.objectiveStatus.textContent = matchRules.type === "training" ? `ALVOS ${trainingKills} / ${matchRules.targets}`
+      : matchRules.type === "armsrace" ? `ARMA ${Math.min(armsLevel + 1, ARMS_RACE_ORDER.length)}/${ARMS_RACE_ORDER.length} · ${selectedWeapon.name.toUpperCase()}`
+      : `ABATES ${teamKills.ally} / ${matchRules.killLimit}`;
+    return;
+  }
   const carrier = agentsInWorld.find((actor) => actor.isSpikeCarrier && actor.alive);
   if (phase === "planted") {
     dom.objectiveStatus.textContent = `SPIKE PLANTADA · ${Math.ceil(spikeSeconds)}S`;
@@ -1105,13 +1239,14 @@ function applyDamage(target, amount, source) {
     target.respawn = 0;
     vfx.death(target.mesh.position.clone().setY(1), target.agent.color);
     audio.sfx(source?.isPlayer ? "kill" : "death", { position: target.mesh.position });
+    if (isArena()) registerArenaKill(source, target);
     if (target.isPlayer) {
       if (playerWeapon) playerWeapon.visible = false;
       economyWallet = applyDeath(economyWallet, false);
       const sidearm = WEAPONS.find((weapon) => weapon.id === "sidearm-pistol");
-      if (sidearm) equipWeapon(sidearm);
+      if (sidearm && !isArena()) equipWeapon(sidearm);
       updateWalletHud();
-      setMessage("VOCÊ FOI ELIMINADO", 1.3);
+      setMessage(isArena() ? `VOCÊ FOI ELIMINADO · VOLTA EM ${matchRules.respawn ?? 3}S` : "VOCÊ FOI ELIMINADO", 1.3);
     }
     if (source?.isPlayer) {
       kills++;
@@ -1237,7 +1372,7 @@ function useAbility(actor = playerActor) {
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   const enemies = agentsInWorld.filter((candidate) => candidate.alive && candidate.side !== actor.side);
   const origin = camera.position.clone();
-  abilityCooldown = selectedAgent.kind === "slow" ? 18 : 15;
+  abilityCooldown = (matchRules.type === "training" ? 3 : (selectedAgent.kind === "slow" ? 18 : 15) * (matchRules.modifier?.abilityCooldown ?? 1));
   audio.sfx(`ability-${selectedAgent.kind}`);
   postfx.kick("ability", .8);
   vfx.abilityEffect(selectedAgent.kind, actor.mesh.position.clone(), forward.clone().setY(0).normalize(), selectedAgent.color, { radius: 2, range: 12 });
@@ -1352,6 +1487,10 @@ const waypoint = { x: 0, z: 0 };
 function updateBots(delta) {
   for (const actor of agentsInWorld) {
     if (!actor.alive || actor.isPlayer || phase === "buy" || phase === "preparation" || phase === "post") continue;
+    if (actor.passive) {
+      if (playerActor) actor.mesh.rotation.y = Math.atan2(playerActor.mesh.position.x - actor.mesh.position.x, playerActor.mesh.position.z - actor.mesh.position.z);
+      continue;
+    }
     const { target: enemy, distance } = nearestLivingEnemy(actor);
     const position = actor.mesh.position;
     const directionToEnemy = enemy ? new THREE.Vector3(enemy.mesh.position.x - position.x, 0, enemy.mesh.position.z - position.z) : new THREE.Vector3();
@@ -1359,7 +1498,8 @@ function updateBots(delta) {
 
     const attackerCarrier = spikeCarrier?.alive ? spikeCarrier : null;
     let desired;
-    if (actor.side === "attack") {
+    if (isArena()) desired = enemy ? enemy.mesh.position : { x: 0, z: 0 };
+    else if (actor.side === "attack") {
       if (actor.isSpikeCarrier && phase !== "planted") desired = getClosestSite(position)[1];
       else if (attackerCarrier && attackerCarrier !== actor && phase !== "planted") desired = attackerCarrier.mesh.position;
       else desired = sitePositions[actor.guardSite];
@@ -1379,7 +1519,7 @@ function updateBots(delta) {
       }
       const length = goalDistance > stopDistance + 1 ? Math.hypot(dx, dz) : goalDistance;
       if (goalDistance > stopDistance) {
-        let speed = actor.agent.kind === "dash" ? 3.35 : 2.7;
+        let speed = (actor.agent.kind === "dash" ? 3.35 : 2.7) * difficulty().speed * speedFactor();
         if (gameElapsed < actor.slowedUntil) speed *= .43;
         if (gameElapsed < actor.dashUntil) speed *= 1.7;
         const step = Math.min(Math.max(goalDistance - stopDistance, 0), speed * delta);
@@ -1391,8 +1531,8 @@ function updateBots(delta) {
     }
 
     if (enemy && distance < 23 && distance > 1.1 && gameElapsed >= actor.nextShot && clearShot(position.clone().add(new THREE.Vector3(0, 1.55, 0)), enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0)))) {
-      actor.nextShot = gameElapsed + random(.47, 1.02);
-      fireAt(actor, enemy, actor.agent.kind === "beam" ? 17 : 13);
+      actor.nextShot = gameElapsed + random(...difficulty().reaction);
+      fireAt(actor, enemy, (actor.agent.kind === "beam" ? 17 : 13) * difficulty().damage);
       actor.character.play("fire");
       actor.aimingUntil = gameElapsed + .8;
       actor.mesh.rotation.y = Math.atan2(enemy.mesh.position.x - position.x, enemy.mesh.position.z - position.z);
@@ -1400,12 +1540,12 @@ function updateBots(delta) {
 
     if (enemy && distance < 25 && gameElapsed >= actor.nextAbility) useBotAbility(actor, enemy);
 
-    if (actor.side === "attack" && actor.isSpikeCarrier && phase === "live" && getClosestSite(position)[0] && flatDistance(position, getClosestSite(position)[1]) < 2.2) {
+    if (!isArena() && actor.side === "attack" && actor.isSpikeCarrier && phase === "live" && getClosestSite(position)[0] && flatDistance(position, getClosestSite(position)[1]) < 2.2) {
       actor.plantProgress = (actor.plantProgress ?? 0) + delta;
       if (actor.plantProgress >= 3.4) plantSpike(actor, getClosestSite(position)[0]);
     } else actor.plantProgress = 0;
 
-    if (actor.side === "defend" && phase === "planted" && spikeMesh && flatDistance(position, spikeMesh.position) < 2.4) {
+    if (!isArena() && actor.side === "defend" && phase === "planted" && spikeMesh && flatDistance(position, spikeMesh.position) < 2.4) {
       actor.defuseProgress = (actor.defuseProgress ?? 0) + delta;
       if (actor.defuseProgress > 3.4) finishRound("defend", "OS CTs DESARMARAM A SPIKE");
     } else actor.defuseProgress = 0;
@@ -1421,7 +1561,7 @@ function updateMovement(delta) {
   const length = Math.hypot(x, z);
   if (length > 1) { x /= length; z /= length; }
   const running = keys.has("shift");
-  const speed = (running ? 8.1 : 5.7) * (selectedWeapon.mobility ?? 1);
+  const speed = (running ? 8.1 : 5.7) * (selectedWeapon.mobility ?? 1) * speedFactor();
   const movement = new THREE.Vector3(x, 0, z).multiplyScalar(speed * delta);
   movement.applyAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
   const current = new THREE.Vector3(camera.position.x, 0, camera.position.z);
@@ -1572,7 +1712,8 @@ function finishRound(winner, reason) {
   if (phase === "post" || !matchActive) return;
   phase = "post";
   roundEndQueued = true;
-  roundWins[winner]++;
+  teamWins[winner === activeSide ? "ally" : "enemy"]++;
+  syncSideWins();
   const playerWonRound = winner === activeSide;
   const streakBeforeRound = lossStreak;
   lossStreak = playerWonRound ? 0 : lossStreak + 1;
@@ -1593,7 +1734,7 @@ function finishRound(winner, reason) {
   dom.roundModal.classList.remove("hidden");
   dom.roundModal.querySelector(".modal-card").classList.toggle("is-victory", winner === activeSide);
   if (document.pointerLockElement) document.exitPointerLock();
-  if (roundWins.attack >= 6 || roundWins.defend >= 6) {
+  if (matchOver() || roundNumber >= matchRules.maxRounds) {
     dom.roundCountdown.textContent = "PARTIDA ENCERRADA";
     dom.nextRoundButton.classList.remove("hidden");
     dom.nextRoundButton.querySelector("span").textContent = "VER RESULTADO";
@@ -1601,15 +1742,22 @@ function finishRound(winner, reason) {
   } else dom.nextRoundButton.classList.add("hidden");
 }
 
-function endMatch() {
+function endMatch(arenaResult = null) {
   matchActive = false;
   paused = true;
-  const playerWon = roundWins[activeSide] >= 6;
+  const playerWon = arenaResult ? arenaResult.won : teamWins.ally > teamWins.enemy;
   profileStats.kills += kills;
   profileStats.wins += Number(playerWon);
   profileStats.matches++;
-  profileStats.rounds += roundWins.attack + roundWins.defend;
-  profileStats.lastMatch = `${selectedMap.name} · ${roundWins.attack} TR — ${roundWins.defend} CT · ${new Date().toLocaleDateString("pt-BR")}`;
+  profileStats.rounds += teamWins.ally + teamWins.enemy;
+  profileStats.lastMatch = `${selectedMode.name} · ${selectedMap.name} · ${arenaResult ? arenaResult.summary : `${teamWins.ally} — ${teamWins.enemy}`} · ${new Date().toLocaleDateString("pt-BR")}`;
+  let rankNote = "";
+  if (matchRules.type === "training" && playerWon) profileStats.trainingDone = true;
+  if (matchRules.ranked) {
+    const delta = rankDelta(playerWon, teamWins.ally - teamWins.enemy);
+    profileStats.rankPoints = Math.max(0, (profileStats.rankPoints ?? 0) + delta);
+    rankNote = ` · ${delta > 0 ? "+" : ""}${delta} PR · ${rankName(profileStats.rankPoints)}`;
+  }
   profileStats.modeRecords ??= {};
   const modeRecord = profileStats.modeRecords[selectedMode.id] ?? { wins: 0, matches: 0 };
   modeRecord.matches++;
@@ -1620,7 +1768,9 @@ function endMatch() {
   renderModeCards();
   dom.roundKicker.textContent = "PARTIDA ENCERRADA";
   dom.roundTitle.textContent = playerWon ? "VITÓRIA TOTAL" : "FIM DE JOGO";
-  dom.roundDescription.textContent = `${playerWon ? "Seu esquadrão venceu" : "O outro esquadrão venceu"} · Placar final ${roundWins.attack} TR — ${roundWins.defend} CT · ${kills} eliminações suas`;
+  dom.roundDescription.textContent = arenaResult
+    ? `${arenaResult.summary} · ${kills} eliminações suas`
+    : `${playerWon ? "Seu esquadrão venceu" : "O outro esquadrão venceu"} · Placar final ${teamWins.ally} — ${teamWins.enemy} · ${kills} eliminações suas${rankNote}`;
   dom.roundCountdown.textContent = "";
   dom.nextRoundButton.classList.remove("hidden");
   dom.nextRoundButton.querySelector("span").textContent = "JOGAR NOVAMENTE";
@@ -1684,7 +1834,7 @@ function onKeyDown(event) {
   const key = event.key.toLowerCase();
   if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
   keys.add(key);
-  if (key === "b" && matchActive && !paused && phase === "buy" && !event.repeat) {
+  if (key === "b" && matchActive && !paused && (phase === "buy" || matchRules.type === "training") && !event.repeat) {
     setBuyMenu(!buyMenuOpen);
     return;
   }
@@ -1764,12 +1914,7 @@ function bindInputs() {
   dom.roundMenuButton.addEventListener("click", returnToLobby);
   dom.nextRoundButton.addEventListener("click", () => {
     if (!matchActive) {
-      roundNumber = 1;
-      roundWins = { attack: 0, defend: 0 };
-      kills = 0;
-      matchActive = true;
-      paused = false;
-      startRound();
+      startMatch();
     } else {
       roundEnded = true;
       nextRoundTimer = .1;
@@ -1827,9 +1972,19 @@ function updateHud(delta) {
   lastHudUpdate += delta;
   if (lastHudUpdate < .12) return;
   lastHudUpdate = 0;
-  dom.attackScore.textContent = roundWins.attack;
-  dom.defendScore.textContent = roundWins.defend;
-  if (phase === "preparation") {
+  if (isArena()) {
+    const mine = matchRules.type === "training" ? trainingKills : teamKills.ally;
+    const theirs = matchRules.type === "training" ? matchRules.targets : teamKills.enemy;
+    dom.attackScore.textContent = activeSide === "attack" ? mine : theirs;
+    dom.defendScore.textContent = activeSide === "attack" ? theirs : mine;
+    if (matchRules.type === "training") dom.roundClock.textContent = "∞";
+    else dom.roundClock.textContent = `${Math.floor(matchSeconds / 60)}:${String(Math.ceil(matchSeconds) % 60).padStart(2, "0")}`;
+    dom.roundPhase.textContent = selectedMode.name.toUpperCase();
+  } else {
+    dom.attackScore.textContent = roundWins.attack;
+    dom.defendScore.textContent = roundWins.defend;
+  }
+  if (isArena()) { /* relógio já definido */ } else if (phase === "preparation") {
     dom.roundClock.textContent = String(Math.max(0, Math.ceil(roundSeconds))).padStart(2, "0");
     dom.roundPhase.textContent = "PREPARAÇÃO";
   } else if (phase === "live") {
@@ -1874,7 +2029,7 @@ function updateHud(delta) {
 }
 
 const damp = (value, target, rate, delta) => target + (value - target) * Math.exp(-rate * delta);
-if (location.search.includes("debug")) window.__strike = { skipBuy: () => { roundSeconds = .1; }, ability: () => { abilityCooldown = 0; useAbility(); }, top: () => { camera.position.set(0, 95, .1); camera.rotation.set(-Math.PI / 2, 0, 0); scene.fog = null; } };
+if (location.search.includes("debug")) window.__strike = { respawnAll: () => agentsInWorld.filter((a) => !a.alive).forEach(respawnActor), snapshot: () => ({ matchActive, phase, mode: selectedMode.id, round: roundNumber, teamWins, teamKills, trainingKills, armsLevel, weapon: selectedWeapon.id, alive: agentsInWorld.filter((a) => a.alive).length, enemies: agentsInWorld.filter((a) => a.side !== playerActor?.side).length }), killEnemies: (count = 99) => { agentsInWorld.filter((a) => a.alive && a.side !== playerActor.side).slice(0, count).forEach((a) => applyDamage(a, 999, playerActor)); }, killTeam: (count = 99) => { agentsInWorld.filter((a) => a.alive && a.side === playerActor.side && !a.isPlayer).slice(0, count).forEach((a) => applyDamage(a, 999, agentsInWorld.find((e) => e.side !== playerActor.side))); }, skipBuy: () => { roundSeconds = .1; }, ability: () => { abilityCooldown = 0; useAbility(); }, top: () => { camera.position.set(0, 95, .1); camera.rotation.set(-Math.PI / 2, 0, 0); scene.fog = null; } };
 const cinematic = { fov: 0, shake: 0, timers: [], flash: 0 };
 const SPECIAL_STYLE = {
   dash: { fov: 26, shake: .25, kanji: "疾風", flash: .28 },
@@ -1988,7 +2143,7 @@ function animate() {
       nextRoundTimer -= delta;
       if (nextRoundTimer <= 0 && !roundEnded) {
         roundEnded = true;
-        if (roundWins.attack >= 6 || roundWins.defend >= 6) endMatch();
+        if (matchOver() || roundNumber >= matchRules.maxRounds) endMatch();
         else { roundNumber++; startRound(); }
       }
     } else if (phase === "live" || phase === "planted") {
@@ -1996,7 +2151,8 @@ function animate() {
       if (fireHeld && fireCooldown <= 0) shootPlayer();
       updatePlayerInteraction(delta);
       updateBots(delta);
-      if (phase === "live") {
+      if (isArena()) updateArena(delta);
+      else if (phase === "live") {
         roundSeconds -= delta;
         if (roundSeconds <= 0) finishRound("defend", "TEMPO ESGOTADO · SPIKE NÃO PLANTADA");
         const attackers = agentsInWorld.filter((actor) => actor.side === "attack" && actor.alive).length;

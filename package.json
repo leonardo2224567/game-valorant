@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "test": "node --test src/economy/economy.test.js"
+    "test": "node --test src/economy/economy.test.js",
+    "test:flow": "python3 tests/flow.py"
   },
   "dependencies": {
     "three": "^0.180.0"

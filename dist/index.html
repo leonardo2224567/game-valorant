@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script>window.addEventListener("error",function(e){var b=document.getElementById("error-banner")||document.body.appendChild(Object.assign(document.createElement("div"),{id:"error-banner"}));b.textContent="Erro: "+(e.message||"falha ao carregar")+" — me envie esta mensagem";});</script>  <script type="module" crossorigin src="/assets/index-D0wwV6op.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-B8eriFRa.css">
+<script>window.addEventListener("error",function(e){var b=document.getElementById("error-banner")||document.body.appendChild(Object.assign(document.createElement("div"),{id:"error-banner"}));b.textContent="Erro: "+(e.message||"falha ao carregar")+" — me envie esta mensagem";});</script>  <script type="module" crossorigin src="/assets/index-Z_aFS-m7.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-OgoHd5WN.css">
 </head>
 <body>
   <canvas id="world" aria-label="Arena 3D do jogo Anime Strike"></canvas>
@@ -43,6 +43,10 @@
     <section class="menu-screen modes-screen" id="modes-screen" aria-labelledby="modes-screen-title">
       <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> SELECIONE SUA OPERAÇÃO</span><h2 id="modes-screen-title">ESCOLHA O <span>MODO</span></h2></div><button type="button" class="party-button" id="party-invite">+ CONVIDAR BOT</button></div>
       <div class="mode-grid" id="mode-grid"></div>
+      <div class="custom-options" id="custom-options"><strong>SALA PERSONALIZADA</strong>
+        <label>Dificuldade <select id="custom-difficulty"><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option></select></label>
+        <label>Rounds para vencer <select id="custom-rounds"><option value="3">3</option><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option></select></label>
+      </div>
       <div class="queue-status hidden" id="queue-status"><span class="queue-pulse"></span><span><strong>PROCURANDO OPERAÇÃO</strong><small id="queue-description">Montando equipe local com bots...</small></span><output id="queue-timer">00:00</output><button type="button" id="queue-cancel">CANCELAR</button></div>
     </section>
 

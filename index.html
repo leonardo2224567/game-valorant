@@ -41,6 +41,10 @@
     <section class="menu-screen modes-screen" id="modes-screen" aria-labelledby="modes-screen-title">
       <div class="screen-heading"><div><span class="kicker"><span class="kicker-line"></span> SELECIONE SUA OPERAÇÃO</span><h2 id="modes-screen-title">ESCOLHA O <span>MODO</span></h2></div><button type="button" class="party-button" id="party-invite">+ CONVIDAR BOT</button></div>
       <div class="mode-grid" id="mode-grid"></div>
+      <div class="custom-options" id="custom-options"><strong>SALA PERSONALIZADA</strong>
+        <label>Dificuldade <select id="custom-difficulty"><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option></select></label>
+        <label>Rounds para vencer <select id="custom-rounds"><option value="3">3</option><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option></select></label>
+      </div>
       <div class="queue-status hidden" id="queue-status"><span class="queue-pulse"></span><span><strong>PROCURANDO OPERAÇÃO</strong><small id="queue-description">Montando equipe local com bots...</small></span><output id="queue-timer">00:00</output><button type="button" id="queue-cancel">CANCELAR</button></div>
     </section>
 
